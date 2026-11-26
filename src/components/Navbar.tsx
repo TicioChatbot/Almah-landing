@@ -1,10 +1,11 @@
 
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import logo from '../assets/logo-high.png';
 import LoginModal from './LoginModal';
 
 const Navbar = () => {
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
@@ -39,7 +40,8 @@ const Navbar = () => {
           </button>
           
           <button 
-            onClick={() => window.location.href = 'https://docs.google.com/forms/d/e/1FAIpQLScwqKR1CqKrJdhyJDGw7Phs3oVQMHyz61BOI591WnNDGWguSw/viewform?usp=header'}
+            type="button"
+            onClick={() => navigate('/registro')}
             style={{ 
               backgroundColor: 'var(--white)', 
               color: 'var(--text-black)',
@@ -104,9 +106,10 @@ const Navbar = () => {
               Iniciar sesión
             </button>
             <button 
+              type="button"
               onClick={() => {
                 closeMenu();
-                window.location.href = 'https://docs.google.com/forms/d/e/1FAIpQLScwqKR1CqKrJdhyJDGw7Phs3oVQMHyz61BOI591WnNDGWguSw/viewform?usp=header';
+                navigate('/registro');
               }}
               className="btn-primary"
               style={{

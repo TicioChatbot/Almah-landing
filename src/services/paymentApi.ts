@@ -23,6 +23,10 @@ export interface SignupResponse {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
+  subscription_type?: string;
+  subscription_started_at?: string;
+  subscription_expires_at?: string;
+  is_subscribed?: boolean;
 }
 
 export interface LoginResponse {
@@ -94,6 +98,9 @@ export interface CreateWompiTransactionRequest {
   customer_data?: CustomerData;
   acceptance_token: string;
   accept_personal_auth: string;
+  data_treatment_accepted?: boolean;
+  data_treatment_accepted_at?: string;
+  data_treatment_version?: string;
 }
 
 export interface WompiGenerateResponse {
@@ -114,6 +121,9 @@ export interface WompiVerifyResponse {
   wompi_status: 'PENDING' | 'APPROVED' | 'DECLINED' | 'VOIDED' | 'ERROR';
   async_payment_url?: string | null;
   status_message?: string | null;
+  subscription_type?: string | null;
+  subscription_duration?: string | null;
+  subscription_expires_at?: string | null;
 }
 
 export interface FinancialInstitution {

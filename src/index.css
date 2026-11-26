@@ -958,28 +958,6 @@ body {
   padding: 0 1rem;
 }
 
-.login-modal-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #5B21B6;
-  background: #F3F0FF;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  margin-bottom: 0.75rem;
-}
-
-.login-modal-tag-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #00DC94;
-}
-
 .login-modal-title {
   font-size: 26px;
   font-weight: 800;
@@ -1084,39 +1062,6 @@ body {
   margin: 0 0 0.5rem;
 }
 
-.login-instance-domain-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #374151;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  padding: 4px 10px;
-  border-radius: 8px;
-  margin-bottom: 0.85rem;
-  transition: all 0.2s ease;
-}
-
-.login-instance-domain-pill svg {
-  flex-shrink: 0;
-  color: #9ca3af;
-}
-
-.hub-card:hover .login-instance-domain-pill {
-  border-color: #D8B4FE;
-  background: #FAF5FF;
-  color: #581C87;
-}
-
-.fintech-card:hover .login-instance-domain-pill {
-  border-color: #A7F3D0;
-  background: #F0FDF4;
-  color: #065F46;
-}
-
 .login-instance-desc {
   font-size: 13.5px;
   color: #6b7280;
@@ -1182,4 +1127,39 @@ body {
 
 .login-modal-footer a:hover {
   color: #00DC94;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+dialog.almah-data-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  max-width: 680px;
+  width: calc(100% - 32px);
+  max-height: 88vh;
+  overflow: hidden;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+  background: #ffffff;
+}
+
+dialog.almah-data-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.almah-data-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.almah-data-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(5px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }

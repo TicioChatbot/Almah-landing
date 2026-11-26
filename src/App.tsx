@@ -6,6 +6,7 @@ import ServicesPage from './pages/ServicesPage'
 import AboutPage from './pages/AboutPage'
 import ContactPage from './pages/ContactPage'
 import PricingPage from './pages/PricingPage'
+import RegisterPage from './pages/RegisterPage'
 import CoursesPage from './pages/CoursesPage'
 import CreateCoursePage from './pages/CreateCoursePage'
 import HubPage from './pages/HubPage'
@@ -41,6 +42,8 @@ function App() {
           <Route path="/crea-tu-curso" element={<CreateCoursePage />} />
           <Route path="/sobre-nosotros" element={<AboutPage />} />
           <Route path="/contacto" element={<ContactPage />} />
+          <Route path="/registro" element={<RegisterPage />} />
+          <Route path="/unete" element={<RegisterPage />} />
           <Route path="/precios" element={<PricingPage />} />
           <Route path="/hub" element={<HubPage />} />
           <Route path="/fintech" element={<FintechPage />} />

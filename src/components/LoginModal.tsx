@@ -12,7 +12,6 @@ interface LoginModalProps {
 interface InstanceOption {
   id: 'hub' | 'fintech';
   name: string;
-  domain: string;
   url: string;
   logo: string;
   tag: string;
@@ -24,7 +23,6 @@ const instances: InstanceOption[] = [
   {
     id: 'hub',
     name: 'Hub de Privacidad',
-    domain: 'hubprivacidad.almah.ai',
     url: 'https://hubprivacidad.almah.ai',
     logo: logoHub,
     tag: 'Privacidad & Datos',
@@ -34,7 +32,6 @@ const instances: InstanceOption[] = [
   {
     id: 'fintech',
     name: 'Fintech School',
-    domain: 'fintech.almah.ai',
     url: 'https://fintech.almah.ai',
     logo: logoRcm,
     tag: 'Fintech & Regulación',
@@ -92,10 +89,6 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
         {/* Modal Header */}
         <div className="login-modal-header">
-          <div className="login-modal-tag">
-            <span className="login-modal-tag-dot"></span>
-            Plataforma Almah
-          </div>
           <h2 id="login-modal-title" className="login-modal-title">
             Iniciar sesión
           </h2>
@@ -128,15 +121,6 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                   {instance.name}
                 </h3>
 
-                <div className="login-instance-domain-pill">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="2" y1="12" x2="22" y2="12"></line>
-                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                  </svg>
-                  <span>{instance.domain}</span>
-                </div>
-
                 <p className="login-instance-desc">
                   {instance.description}
                 </p>
@@ -155,9 +139,13 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
         {/* Footer */}
         <div className="login-modal-footer">
-          <span>¿Aún no tienes una membresía activa? </span>
+          <span>¿Aún no tienes usuario? </span>
+          <Link to="/registro" onClick={onClose}>
+            Crea tu cuenta gratis (2 meses)
+          </Link>
+          <span> · </span>
           <Link to="/precios" onClick={onClose}>
-            Conoce nuestros planes
+            Ver precios
           </Link>
         </div>
       </div>

@@ -18,7 +18,7 @@ const FintechPage: React.FC = () => {
   }, []);
 
   const handleJoin = () => {
-    navigate('/precios');
+    navigate('/registro?comunidad=fintech-school');
   };
 
   const handleAccess = () => {
@@ -120,7 +120,7 @@ const FintechPage: React.FC = () => {
 
               <Reveal delay={240} className="flex w-full flex-wrap items-center justify-center gap-6 border-t border-ink/10 pt-6 text-xs font-semibold text-ink/70 lg:justify-start">
                 <span className="flex items-center gap-2">
-                  <span className="text-brand-deep">✓</span> 2 meses gratis en cualquier plan
+                  <span className="text-brand-deep">✓</span> 2 meses de acceso gratis sin tarjeta
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="text-brand-deep">✓</span> Cobertura de Sandbox & Open Finance
@@ -236,7 +236,7 @@ const FintechPage: React.FC = () => {
                 Comienza hoy en Fintech School
               </h2>
               <p className="text-base text-lavender-mist/80 sm:text-lg">
-                Inicia con tu suscripción con 2 meses gratis de prueba y accede a las herramientas y comunidad regulatoria financiera.
+                Crea tu usuario sin tarjeta y obtén 2 meses gratis de acceso a las herramientas y comunidad regulatoria financiera.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 w-full justify-center pt-2">
                 <Button

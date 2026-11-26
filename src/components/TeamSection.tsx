@@ -1,5 +1,8 @@
 
+import { useNavigate } from 'react-router-dom';
+
 const TeamSection = () => {
+  const navigate = useNavigate();
   const team = [
     { name: "Jacobo Gomez", role: "Director de tecnología e innovación" },
     { name: "Nicolás Lozada", role: "CEO" },
@@ -36,7 +39,8 @@ const TeamSection = () => {
             Lleva tu carrera al siguiente nivel rodeado de quienes entienden tu mundo.
           </h2>
           <button 
-            onClick={() => window.location.href = 'https://docs.google.com/forms/d/e/1FAIpQLScwqKR1CqKrJdhyJDGw7Phs3oVQMHyz61BOI591WnNDGWguSw/viewform?usp=header'}
+            type="button"
+            onClick={() => navigate('/registro')}
             style={{ 
               backgroundColor: 'var(--white)', 
               color: 'var(--button-indigo)',

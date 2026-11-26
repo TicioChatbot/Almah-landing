@@ -1,5 +1,9 @@
 
+import { useNavigate } from 'react-router-dom';
+
 const AboutBottomCTA = () => {
+  const navigate = useNavigate();
+
   return (
     <section style={{ padding: '80px 0', textAlign: 'center' }}>
       <div className="container">
@@ -22,7 +26,8 @@ const AboutBottomCTA = () => {
           Conecta, comparte y aprende con profesionales de tu misma especialidad
         </p>
         <button 
-          onClick={() => window.location.href = 'https://docs.google.com/forms/d/e/1FAIpQLScwqKR1CqKrJdhyJDGw7Phs3oVQMHyz61BOI591WnNDGWguSw/viewform?usp=header'}
+          type="button"
+          onClick={() => navigate('/registro')}
           style={{ 
             backgroundColor: '#65628C', 
             color: 'var(--white)',

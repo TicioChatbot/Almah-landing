@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import image1 from '../assets/service-1.jpg';
 import image2 from '../assets/service-2.jpg';
 import image3 from '../assets/service-3.jpg';
 
 const ServicesBottomCTA = () => {
+  const navigate = useNavigate();
   const images = [image1, image2, image3];
   const [currentIdx, setCurrentIdx] = useState(0);
 
@@ -25,7 +27,8 @@ const ServicesBottomCTA = () => {
             En Almah te ofrecemos una red de apoyo y herramientas para que <br className="hidden sm:inline" /> tú y tu equipo se conviertan en aliados estratégicos.
           </p>
           <button 
-            onClick={() => window.location.href = 'https://docs.google.com/forms/d/e/1FAIpQLScwqKR1CqKrJdhyJDGw7Phs3oVQMHyz61BOI591WnNDGWguSw/viewform?usp=header'}
+            type="button"
+            onClick={() => navigate('/registro')}
             className="btn-secondary" 
             style={{ 
               padding: '0.85rem 2.5rem',

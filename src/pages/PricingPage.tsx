@@ -1,24 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import logoRcm from '../assets/logo-rcm.png';
-import logoHub from '../assets/logo-hub.png';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import DataTreatmentConsent from '../components/DataTreatmentConsent';
 import {
-  signupUser,
-  loginUser,
+  DATA_TREATMENT_VERSION,
+  type InstanceOption,
+  findInstanceByQuery,
+  instances,
+} from '../config/instances';
+import {
   fetchWompiMerchantAcceptance,
+  generateWompiTransaction,
+  getCurrentUser,
+  loginUser,
   tokenizeCardWithWompi,
-  createWompiTrialSubscription,
+  verifyWompiTransaction,
   type WompiMerchantAcceptance,
 } from '../services/paymentApi';
-
-interface InstanceOption {
-  id: string;
-  name: string;
-  badge?: string;
-  description: string;
-  logo: string;
-  redirectUrl: string;
-  backendUrl: string;
-}
 
 interface HubPlanOption {
   id: 'START' | 'PRO' | 'TEAM' | 'STRATEGIC';
@@ -31,27 +28,6 @@ interface HubPlanOption {
   popular?: boolean;
   features: string[];
 }
-
-const instances: InstanceOption[] = [
-  {
-    id: 'hub-privacidad',
-    name: 'Hub de Privacidad',
-    badge: 'Recomendado',
-    description: 'Gestión de datos personales, gobernanza y normativas de privacidad.',
-    logo: logoHub,
-    redirectUrl: import.meta.env.VITE_HUB_APP_URL || 'https://hubprivacidad.almah.ai',
-    backendUrl: import.meta.env.VITE_HUB_BACKEND_URL || 'https://hubprivacidad-backend-production.up.railway.app',
-  },
-  {
-    id: 'fintech-school',
-    name: 'Fintech School',
-    badge: 'Comunidad Activa',
-    description: 'Regulación financiera, sandbox, open finance y banca digital.',
-    logo: logoRcm,
-    redirectUrl: import.meta.env.VITE_FINTECH_APP_URL || 'https://fintech.almah.ai',
-    backendUrl: import.meta.env.VITE_FINTECH_BACKEND_URL || 'https://almah-fintech-staging.up.railway.app',
-  },
-];
 
 const hubPlans: HubPlanOption[] = [
   {
@@ -117,45 +93,48 @@ const hubPlans: HubPlanOption[] = [
   },
 ];
 
-const presetAvatars = [
-  'https://ui-avatars.com/api/?name=Legal+Pro&background=0f172a&color=fff',
-  'https://ui-avatars.com/api/?name=Jurista&background=0f766e&color=fff',
-  'https://ui-avatars.com/api/?name=Abogado&background=10b981&color=fff',
-  'https://ui-avatars.com/api/?name=Consultor&background=4f46e5&color=fff',
-];
-
 const STORAGE_KEY = 'almah_checkout_session';
 
 const OTHER_PAYMENT_FORM_URL =
   'https://docs.google.com/forms/d/e/1FAIpQLSfff-sK04rQ_LiEQtlqvMGIzamr1xjiNn05iKJVWV9Snskbaw/viewform?usp=publish-editor';
 
+interface LoggedUserSession {
+  id?: string;
+  email: string;
+  full_name?: string;
+  access_token: string;
+  subscription_type?: string | null;
+  is_subscribed?: boolean;
+  subscription_expires_at?: string | null;
+}
+
 const PricingPage = () => {
+  const [searchParams] = useSearchParams();
+
   const handleRedirectToOtherPayments = () => {
     window.location.href = OTHER_PAYMENT_FORM_URL;
   };
 
   // Paso 1: Instancia
-  // Paso 2: Tipo de Licencia (Personal vs Corporativa)
-  // Paso 3: Selección de Plan (Licencia para mí con 2 meses gratis)
-  // Paso 4: Crear Cuenta + Inscripción de Tarjeta (Trial)
-  // Paso 5: Éxito / Confirmación
+  // Paso 2: Modalidad (Tarjeta de crédito vs Otros medios de pago)
+  // Paso 3: Selección de Plan
+  // Paso 4: Iniciar Sesión (usuario ya creado) + Pago con Tarjeta
+  // Paso 5: Confirmación
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
   // Instancia, Modalidad y Plan
-  const [selectedInstance, setSelectedInstance] = useState<InstanceOption>(instances[0]);
+  const [selectedInstance, setSelectedInstance] = useState<InstanceOption>(
+    findInstanceByQuery(searchParams.get('comunidad')) || instances[0]
+  );
   const [licenseType, setLicenseType] = useState<'PERSONAL' | 'CORPORATE'>('PERSONAL');
   const [selectedPlan, setSelectedPlan] = useState<HubPlanOption>(hubPlans[1]); // PRO
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
 
-  // Datos de Cuenta de Usuario
-  const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup');
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
+  // Autenticación de usuario existente
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [avatarUrl] = useState(presetAvatars[0]);
-  const [pendingEmailVerification, setPendingEmailVerification] = useState(false);
-  const [loggedInUser, setLoggedInUser] = useState<{ id?: string; email: string; full_name?: string; access_token?: string } | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loggedInUser, setLoggedInUser] = useState<LoggedUserSession | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // Datos de Tarjeta
@@ -165,31 +144,44 @@ const PricingPage = () => {
   const [cardHolder, setCardHolder] = useState('');
   const [installments, setInstallments] = useState(1);
 
-  // Aceptación Wompi
+  // Aceptación Wompi y datos personales
   const [merchantAcceptance, setMerchantAcceptance] = useState<WompiMerchantAcceptance | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedPersonalData, setAcceptedPersonalData] = useState(false);
   const [dataTreatmentAcceptedAt, setDataTreatmentAcceptedAt] = useState<string | null>(null);
-  const [showDataAuthModal, setShowDataAuthModal] = useState(false);
-  const [isDataAuthExpanded, setIsDataAuthExpanded] = useState(false);
 
-  // Estados de proceso
+  // Estados de proceso y confirmación
   const [isProcessing, setIsProcessing] = useState(false);
-  const [processingMessage, setProcessingMessage] = useState('Inscribiendo tarjeta y activando tu suscripción...');
+  const [isReverifying, setIsReverifying] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState('Procesando tu pago de forma segura con Wompi...');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successInfo, setSuccessInfo] = useState<{ email: string; planName: string } | null>(null);
+  const [successInfo, setSuccessInfo] = useState<{
+    email: string;
+    planName: string;
+    cycleLabel: string;
+    amount: string;
+    reference: string;
+    transactionId: string;
+    expiresAt?: string | null;
+    status: 'APPROVED' | 'PENDING';
+  } | null>(null);
+
+  const errorBannerRef = useRef<HTMLDivElement>(null);
 
   const activePrice = billingCycle === 'annual' ? selectedPlan.annualPrice : selectedPlan.monthlyPrice;
+  const activePriceInCents =
+    (billingCycle === 'annual' ? selectedPlan.annualPriceNum : selectedPlan.monthlyPriceNum) * 100;
   const cycleLabel = billingCycle === 'annual' ? 'Anual' : 'Mensual';
   const subscriptionDuration: 'ANUAL' | 'MENSUAL' = billingCycle === 'annual' ? 'ANUAL' : 'MENSUAL';
 
   // Cargar sesión guardada si existe
   useEffect(() => {
     try {
+      const fromQuery = findInstanceByQuery(searchParams.get('comunidad'));
       const saved = sessionStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.instanceId) {
+        if (!fromQuery && parsed.instanceId) {
           const foundInst = instances.find((i) => i.id === parsed.instanceId);
           if (foundInst) setSelectedInstance(foundInst);
         }
@@ -199,13 +191,11 @@ const PricingPage = () => {
         }
         if (parsed.billingCycle) setBillingCycle(parsed.billingCycle);
         if (parsed.email) setEmail(parsed.email);
-        if (parsed.fullName) setFullName(parsed.fullName);
-        if (parsed.username) setUsername(parsed.username);
       }
     } catch {
-      // Ignorar
+      // Ignorar errores de sessionStorage
     }
-  }, []);
+  }, [searchParams]);
 
   // Guardar progreso en sessionStorage
   useEffect(() => {
@@ -217,14 +207,12 @@ const PricingPage = () => {
           planId: selectedPlan.id,
           billingCycle,
           email,
-          fullName,
-          username,
         })
       );
     } catch {
-      // Ignorar
+      // Ignorar errores de sessionStorage
     }
-  }, [selectedInstance, selectedPlan, billingCycle, email, fullName, username]);
+  }, [selectedInstance, selectedPlan, billingCycle, email]);
 
   // Cargar tokens de Wompi al llegar al paso 4
   useEffect(() => {
@@ -236,6 +224,12 @@ const PricingPage = () => {
         });
     }
   }, [currentStep]);
+
+  useEffect(() => {
+    if (errorMessage) {
+      errorBannerRef.current?.focus();
+    }
+  }, [errorMessage]);
 
   const formatCardNumber = (val: string) => {
     const digits = val.replace(/\D/g, '').slice(0, 19);
@@ -250,13 +244,39 @@ const PricingPage = () => {
     return digits;
   };
 
+  const formatDateEs = (iso?: string | null) => {
+    if (!iso) return null;
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.toLocaleDateString('es-CO', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+  };
+
+  const isPaidPlanActive = (user: LoggedUserSession | null): boolean => {
+    if (!user || !user.is_subscribed) return false;
+    const subType = (user.subscription_type || '').toUpperCase();
+    if (!['START', 'PRO', 'TEAM', 'STRATEGIC'].includes(subType)) return false;
+    if (!user.subscription_expires_at) return true;
+    const parsed = new Date(user.subscription_expires_at);
+    return !Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now();
+  };
+
   const handleSelectInstance = (inst: InstanceOption) => {
+    if (inst.id !== selectedInstance.id) {
+      setLoggedInUser(null);
+      setPassword('');
+    }
     setSelectedInstance(inst);
+    setErrorMessage(null);
     setCurrentStep(2);
   };
 
   const handleSelectLicenseType = (type: 'PERSONAL' | 'CORPORATE') => {
     setLicenseType(type);
+    setErrorMessage(null);
     if (type === 'PERSONAL') {
       setCurrentStep(3);
     }
@@ -264,6 +284,7 @@ const PricingPage = () => {
 
   const handleSelectPlan = (plan: HubPlanOption) => {
     setSelectedPlan(plan);
+    setErrorMessage(null);
     setCurrentStep(4);
   };
 
@@ -279,14 +300,26 @@ const PricingPage = () => {
     setIsLoggingIn(true);
     try {
       const loginRes = await loginUser(selectedInstance.backendUrl, email.trim(), password);
+      let meData: Awaited<ReturnType<typeof getCurrentUser>> | null = null;
+      try {
+        meData = await getCurrentUser(selectedInstance.backendUrl, loginRes.access_token);
+      } catch {
+        // Fallback con los datos básicos del login
+      }
+
+      const fullNameResolved = meData?.full_name || loginRes.user?.full_name;
       setLoggedInUser({
-        id: loginRes.user?.id,
-        email: loginRes.email || email.trim(),
-        full_name: loginRes.user?.full_name,
+        id: meData?.id || loginRes.user?.id,
+        email: meData?.email || loginRes.email || email.trim(),
+        full_name: fullNameResolved,
         access_token: loginRes.access_token,
+        subscription_type: meData?.subscription_type || null,
+        is_subscribed: meData?.is_subscribed,
+        subscription_expires_at: meData?.subscription_expires_at || null,
       });
-      if (loginRes.user?.full_name && !cardHolder) {
-        setCardHolder(loginRes.user.full_name);
+
+      if (fullNameResolved && !cardHolder) {
+        setCardHolder(fullNameResolved);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al iniciar sesión.';
@@ -296,26 +329,13 @@ const PricingPage = () => {
     }
   };
 
-  // Flujo principal: Tokenizar -> POST /wompi/subscriptions/trial -> POST /auth/signup_user (si es nuevo)
-  const handleSubmitSubscriptionAndAccount = async (e: React.FormEvent) => {
+  // Flujo de pago para usuarios autenticados: Tokenizar -> generate -> verify (polling)
+  const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    const userEmail = (loggedInUser?.email || email).trim();
-    const consentTimestamp = dataTreatmentAcceptedAt || new Date().toISOString();
-
-    if (authMode === 'signup' && (!fullName.trim() || !username.trim())) {
-      setErrorMessage('Por favor completa tu nombre y nombre de usuario.');
-      return;
-    }
-
-    if (!userEmail) {
-      setErrorMessage('Por favor ingresa tu correo electrónico.');
-      return;
-    }
-
-    if (authMode === 'signup' && (!password || password.length < 8)) {
-      setErrorMessage('La contraseña debe tener al menos 8 caracteres.');
+    if (!loggedInUser?.access_token) {
+      setErrorMessage('Debes iniciar sesión con tu usuario antes de realizar el pago.');
       return;
     }
 
@@ -324,28 +344,30 @@ const PricingPage = () => {
     const expMonth = (expMonthRaw || '').trim().padStart(2, '0');
     const expYear = (expYearRaw || '').trim().slice(-2);
 
-    if (!cleanCardNumber || !expMonth || !expYear || !cvv.trim() || !cardHolder.trim()) {
+    if (!cleanCardNumber || cleanCardNumber.length < 13 || !expMonth || !expYear || !cvv.trim() || !cardHolder.trim()) {
       setErrorMessage('Por favor completa todos los datos de tu tarjeta.');
       return;
     }
 
     if (!acceptedTerms || !acceptedPersonalData) {
-      setErrorMessage('Debes aceptar los términos y condiciones de Wompi y la autorización para el tratamiento de datos personales.');
+      setErrorMessage(
+        'Debes aceptar los términos y condiciones de Almah y Wompi y la autorización para el tratamiento de datos personales.'
+      );
       return;
     }
 
+    const consentTimestamp = dataTreatmentAcceptedAt || new Date().toISOString();
+
     setIsProcessing(true);
-    setProcessingMessage('Tokenizando tarjeta de crédito de forma segura con Wompi...');
+    setProcessingMessage('Validando términos del comercio y tokenizando tarjeta con Wompi...');
 
     try {
-      // 1. Obtener acceptance token si no estuviera cargado
       let acceptance = merchantAcceptance;
       if (!acceptance || !acceptance.acceptance_token) {
         acceptance = await fetchWompiMerchantAcceptance();
         setMerchantAcceptance(acceptance);
       }
 
-      // 2. Tokenizar la tarjeta directamente con Wompi
       const cardToken = await tokenizeCardWithWompi({
         number: cleanCardNumber,
         cvc: cvv.trim(),
@@ -354,98 +376,175 @@ const PricingPage = () => {
         card_holder: cardHolder.trim(),
       });
 
-      // 3. Autenticación previa: Si es nuevo usuario, registrar e iniciar sesión para obtener el token
-      let userToken = loggedInUser?.access_token;
-      if (authMode === 'signup') {
-        setProcessingMessage('Creando tu cuenta de usuario...');
-        let signupRes;
-        try {
-          signupRes = await signupUser(selectedInstance.backendUrl, {
-            email: userEmail,
-            password,
-            options: {
-              data: {
-                full_name: fullName.trim(),
-                username: username.trim(),
-                avatar_url: avatarUrl,
-                data_treatment_accepted: true,
-                data_treatment_accepted_at: consentTimestamp,
-                data_treatment_version: '2026-10-23-hub-privacidad-v1',
-              },
-            },
-          });
-          if (signupRes.access_token) {
-            userToken = signupRes.access_token;
-          }
-        } catch (signupErr: unknown) {
-          // Si el usuario ya existe, intentamos iniciar sesión con la contraseña provista
-          const errText = signupErr instanceof Error ? signupErr.message : '';
-          if (errText.includes('ya se encuentra registrado') || errText.includes('already registered')) {
-            // Intentar login
-          } else {
-            throw signupErr;
-          }
-        }
-
-        if (!userToken) {
-          try {
-            const loginRes = await loginUser(selectedInstance.backendUrl, userEmail, password);
-            userToken = loginRes.access_token;
-            setLoggedInUser({
-              id: loginRes.user?.id,
-              email: loginRes.email || userEmail,
-              full_name: loginRes.user?.full_name,
-              access_token: loginRes.access_token,
-            });
-          } catch (loginErr) {
-            console.warn('No se pudo autenticar inmediatamente tras signup:', loginErr);
-            setPendingEmailVerification(true);
-          }
-        }
-      }
-
-      // 4. Inscribir la suscripción con 2 meses gratis (Trial) autenticado en el backend
-      setProcessingMessage('Inscribiendo tarjeta e iniciando período de prueba (2 meses gratis)...');
-      await createWompiTrialSubscription(
+      setProcessingMessage('Generando transacción y realizando cobro en Wompi...');
+      const txRes = await generateWompiTransaction(
         selectedInstance.backendUrl,
+        loggedInUser.access_token,
         {
           subscription_type: selectedPlan.id,
           subscription_duration: subscriptionDuration,
-          customer_email: userEmail,
-          acceptance_token: acceptance.acceptance_token,
-          accept_personal_auth: acceptance.accept_personal_auth,
-          card_token: cardToken,
-          token: cardToken,
-          installments: Number(installments) || 1,
-          trial_months: 2,
-          data_treatment_accepted: true,
-          data_treatment_accepted_at: consentTimestamp,
-          data_treatment_version: '2026-10-23-hub-privacidad-v1',
-          payment_source: {
+          amount_in_cents: activePriceInCents,
+          currency: 'COP',
+          customer_email: loggedInUser.email,
+          payment_method_type: 'CARD',
+          payment_method_data: {
             type: 'CARD',
             token: cardToken,
             installments: Number(installments) || 1,
           },
-        },
-        userToken
+          acceptance_token: acceptance.acceptance_token,
+          accept_personal_auth: acceptance.accept_personal_auth,
+          data_treatment_accepted: true,
+          data_treatment_accepted_at: consentTimestamp,
+          data_treatment_version: DATA_TREATMENT_VERSION,
+        }
       );
 
+      setProcessingMessage('Verificando confirmación del pago y actualizando tu suscripción...');
+
+      let finalStatus: 'PENDING' | 'APPROVED' | 'DECLINED' | 'VOIDED' | 'ERROR' = txRes.status;
+      let statusMessage: string | null = null;
+      let expiresAtFromVerify: string | null = null;
+
+      for (let attempt = 1; attempt <= 15; attempt++) {
+        const verifyRes = await verifyWompiTransaction(
+          selectedInstance.backendUrl,
+          loggedInUser.access_token,
+          txRes.transaction_id,
+          txRes.reference
+        );
+        finalStatus = verifyRes.wompi_status;
+        statusMessage = verifyRes.status_message || null;
+        if (verifyRes.subscription_expires_at) {
+          expiresAtFromVerify = verifyRes.subscription_expires_at;
+        }
+
+        if (finalStatus !== 'PENDING') {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+
+      if (finalStatus === 'DECLINED' || finalStatus === 'VOIDED' || finalStatus === 'ERROR') {
+        const detailSuffix = statusMessage ? ` (${statusMessage})` : '';
+        throw new Error(
+          `El pago no fue aprobado (Estado: ${finalStatus})${detailSuffix}. Por favor verifica tu tarjeta o intenta con otra.`
+        );
+      }
+
+      let finalExpiresAt = expiresAtFromVerify;
+      if (finalStatus === 'APPROVED') {
+        try {
+          const updatedMe = await getCurrentUser(
+            selectedInstance.backendUrl,
+            loggedInUser.access_token
+          );
+          if (updatedMe.subscription_expires_at) {
+            finalExpiresAt = updatedMe.subscription_expires_at;
+          }
+        } catch {
+          // Best effort
+        }
+      }
+
       setSuccessInfo({
-        email: userEmail,
+        email: loggedInUser.email,
         planName: selectedPlan.name,
+        cycleLabel,
+        amount: activePrice,
+        reference: txRes.reference,
+        transactionId: txRes.transaction_id,
+        expiresAt: finalExpiresAt,
+        status: finalStatus === 'APPROVED' ? 'APPROVED' : 'PENDING',
       });
       setCurrentStep(5);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Ocurrió un error al procesar la inscripción.';
+      const msg = err instanceof Error ? err.message : 'Ocurrió un error al procesar el pago.';
       setErrorMessage(msg);
     } finally {
       setIsProcessing(false);
     }
   };
 
+  const handleManualReverify = async () => {
+    if (!successInfo || !loggedInUser?.access_token) return;
+    setIsReverifying(true);
+    setErrorMessage(null);
+    try {
+      const verifyRes = await verifyWompiTransaction(
+        selectedInstance.backendUrl,
+        loggedInUser.access_token,
+        successInfo.transactionId,
+        successInfo.reference
+      );
+      if (verifyRes.wompi_status === 'APPROVED') {
+        let finalExpiresAt = verifyRes.subscription_expires_at || successInfo.expiresAt;
+        try {
+          const updatedMe = await getCurrentUser(
+            selectedInstance.backendUrl,
+            loggedInUser.access_token
+          );
+          if (updatedMe.subscription_expires_at) {
+            finalExpiresAt = updatedMe.subscription_expires_at;
+          }
+        } catch {
+          // Best effort
+        }
+        setSuccessInfo({
+          ...successInfo,
+          status: 'APPROVED',
+          expiresAt: finalExpiresAt,
+        });
+      } else if (
+        verifyRes.wompi_status === 'DECLINED' ||
+        verifyRes.wompi_status === 'VOIDED' ||
+        verifyRes.wompi_status === 'ERROR'
+      ) {
+        setErrorMessage(
+          `La transacción finalizó con estado ${verifyRes.wompi_status}${
+            verifyRes.status_message ? ` (${verifyRes.status_message})` : ''
+          }. Puedes volver e intentar nuevamente.`
+        );
+        setCurrentStep(4);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo verificar el estado de la transacción.';
+      setErrorMessage(msg);
+    } finally {
+      setIsReverifying(false);
+    }
+  };
+
   const handleRedirectToApp = () => {
     sessionStorage.removeItem(STORAGE_KEY);
     window.location.href = selectedInstance.redirectUrl;
+  };
+
+  const currentAccountStatusBadge = (() => {
+    if (!loggedInUser) return null;
+    const rawType = (loggedInUser.subscription_type || '').toUpperCase();
+    if (rawType === 'OVERDUE') {
+      return { label: 'Estado actual: OVERDUE (vencido)', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' };
+    }
+    if (rawType === 'FREE') {
+      return { label: 'Estado actual: FREE (período gratuito)', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' };
+    }
+    if (isPaidPlanActive(loggedInUser)) {
+      return { label: `Plan activo: ${rawType}`, bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' };
+    }
+    return null;
+  })();
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '10px 12px',
+    borderRadius: '8px',
+    border: '1px solid #cbd5e1',
+    fontSize: 'max(1rem, 1em)',
+    minHeight: '46px',
+    boxSizing: 'border-box',
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
   };
 
   return (
@@ -461,82 +560,96 @@ const PricingPage = () => {
     >
       <div style={{ maxWidth: '1160px', margin: '0 auto', padding: '0 16px' }}>
         {/* Stepper Superior */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '40px',
-            gap: '10px',
-            flexWrap: 'wrap',
-          }}
-        >
-          {[
-            { num: 1, label: '1. Instancia' },
-            { num: 2, label: '2. Modalidad' },
-            { num: 3, label: '3. Plan y Precios' },
-            { num: 4, label: '4. Cuenta y Tarjeta' },
-            { num: 5, label: '5. Confirmación' },
-          ].map((s, idx) => {
-            const isActive = currentStep === s.num;
-            const isCompleted = currentStep > s.num;
-            return (
-              <React.Fragment key={s.num}>
-                {idx > 0 && (
-                  <div
-                    style={{
-                      width: '24px',
-                      height: '2px',
-                      backgroundColor: currentStep >= s.num ? '#00DC94' : '#e2e8f0',
-                      transition: 'all 0.3s',
-                    }}
-                  />
-                )}
-                <div
-                  onClick={() => {
-                    if (s.num < currentStep && !isProcessing && currentStep !== 5) {
-                      setCurrentStep(s.num as 1 | 2 | 3 | 4);
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    cursor: s.num < currentStep && !isProcessing && currentStep !== 5 ? 'pointer' : 'default',
-                    opacity: currentStep >= s.num ? 1 : 0.45,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '30px',
-                      height: '30px',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 700,
-                      fontSize: '13px',
-                      backgroundColor: isCompleted ? '#00DC94' : isActive ? '#0f172a' : '#e2e8f0',
-                      color: isCompleted ? '#042f2e' : isActive ? '#ffffff' : '#64748b',
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    {isCompleted ? '✓' : s.num}
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '14px',
-                      fontWeight: isActive ? 700 : 500,
-                      color: isActive ? '#0f172a' : '#64748b',
-                    }}
-                  >
-                    {s.label}
-                  </span>
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
+        <nav aria-label="Progreso del pago" style={{ marginBottom: '40px' }}>
+          <ol
+            style={{
+              listStyle: 'none',
+              padding: 0,
+              margin: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            {[
+              { num: 1 as const, label: '1. Instancia' },
+              { num: 2 as const, label: '2. Modalidad' },
+              { num: 3 as const, label: '3. Plan y Precios' },
+              { num: 4 as const, label: '4. Sesión y Pago' },
+              { num: 5 as const, label: '5. Confirmación' },
+            ].map((s, idx) => {
+              const isActive = currentStep === s.num;
+              const isCompleted = currentStep > s.num;
+              const canClick = s.num < currentStep && !isProcessing && currentStep !== 5;
+              return (
+                <React.Fragment key={s.num}>
+                  {idx > 0 && (
+                    <li aria-hidden="true">
+                      <div
+                        style={{
+                          width: '24px',
+                          height: '2px',
+                          backgroundColor: currentStep >= s.num ? '#00DC94' : '#e2e8f0',
+                          transition: 'all 0.3s',
+                        }}
+                      />
+                    </li>
+                  )}
+                  <li aria-current={isActive ? 'step' : undefined}>
+                    <button
+                      type="button"
+                      disabled={!canClick}
+                      onClick={() => {
+                        if (canClick) {
+                          setCurrentStep(s.num as 1 | 2 | 3 | 4);
+                        }
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        cursor: canClick ? 'pointer' : 'default',
+                        opacity: currentStep >= s.num ? 1 : 0.45,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '30px',
+                          height: '30px',
+                          borderRadius: '50%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                          backgroundColor: isCompleted ? '#00DC94' : isActive ? '#0f172a' : '#e2e8f0',
+                          color: isCompleted ? '#042f2e' : isActive ? '#ffffff' : '#64748b',
+                          transition: 'all 0.2s',
+                        }}
+                      >
+                        {isCompleted ? '✓' : s.num}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: isActive ? 700 : 500,
+                          color: isActive ? '#0f172a' : '#64748b',
+                        }}
+                      >
+                        {s.label}
+                      </span>
+                    </button>
+                  </li>
+                </React.Fragment>
+              );
+            })}
+          </ol>
+        </nav>
 
         {/* ===================== PASO 1: SELECCIONAR INSTANCIA ===================== */}
         {currentStep === 1 && (
@@ -554,7 +667,7 @@ const PricingPage = () => {
                 Selecciona tu comunidad
               </h1>
               <p style={{ fontSize: '17px', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                Elige el entorno de conocimiento e inteligencia artificial al que deseas unirte.
+                Elige la instancia en la que deseas activar o actualizar tu suscripción con tu usuario ya creado.
               </p>
             </div>
 
@@ -669,6 +782,24 @@ const PricingPage = () => {
                 );
               })}
             </div>
+
+            <div
+              style={{
+                marginTop: '32px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '14px 20px',
+                fontSize: '14px',
+                color: '#475569',
+                textAlign: 'center',
+              }}
+            >
+              ¿Aún no tienes usuario creado?{' '}
+              <Link to="/registro" style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}>
+                Regístrate gratis y obtén 2 meses sin tarjeta →
+              </Link>
+            </div>
           </div>
         )}
 
@@ -705,8 +836,36 @@ const PricingPage = () => {
                 ¿Qué tipo de suscripción necesitas?
               </h1>
               <p style={{ fontSize: '16px', color: '#64748b', margin: 0 }}>
-                Elige si buscas una licencia para tu uso personal/profesional o una solución para tu empresa o equipo.
+                Elige si deseas pagar con tarjeta de crédito desde tu cuenta o gestionar una activación para tu empresa o equipo.
               </p>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: '#ecfdf5',
+                border: '1px solid #a7f3d0',
+                borderRadius: '14px',
+                padding: '12px 18px',
+                marginBottom: '24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+                fontSize: '13px',
+                color: '#065f46',
+              }}
+            >
+              <span>
+                <strong>Importante:</strong> Para pagar un plan necesitas tener un usuario ya creado en{' '}
+                {selectedInstance.name}.
+              </span>
+              <Link
+                to={`/registro?comunidad=${selectedInstance.id}`}
+                style={{ color: '#047857', fontWeight: 800, textDecoration: 'underline' }}
+              >
+                Crear usuario gratis (2 meses sin tarjeta) →
+              </Link>
             </div>
 
             <div
@@ -749,7 +908,7 @@ const PricingPage = () => {
                     fontWeight: 800,
                   }}
                 >
-                  2 MESES GRATIS
+                  ACTIVACIÓN INMEDIATA
                 </div>
 
                 <div>
@@ -757,17 +916,18 @@ const PricingPage = () => {
                     Pago con Tarjeta de crédito
                   </h3>
                   <p style={{ fontSize: '14px', color: '#64748b', lineHeight: 1.5, margin: '0 0 18px' }}>
-                    Para consultores, abogados, DPOs y profesionales individuales. Acceso inmediato inscribiendo tu tarjeta con <strong>2 meses 100% gratis</strong> de prueba.
+                    Para usuarios con cuenta creada que desean actualizar su suscripción a{' '}
+                    <strong>START, PRO, TEAM o STRATEGIC</strong> con pago en línea.
                   </p>
                   <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <li style={{ fontSize: '13px', color: '#334155', display: 'flex', gap: '8px' }}>
-                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> 2 meses gratis en cualquier plan
+                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> Inicia sesión con tu usuario existente
                     </li>
                     <li style={{ fontSize: '13px', color: '#334155', display: 'flex', gap: '8px' }}>
-                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> Cancela en cualquier momento
+                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> Facturación mensual o anual
                     </li>
                     <li style={{ fontSize: '13px', color: '#334155', display: 'flex', gap: '8px' }}>
-                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> Activación instantánea de tu cuenta
+                      <span style={{ color: '#00DC94', fontWeight: 800 }}>✓</span> Actualización instantánea de tu cuenta
                     </li>
                   </ul>
                 </div>
@@ -996,7 +1156,7 @@ const PricingPage = () => {
           </div>
         )}
 
-        {/* ===================== PASO 3: SELECCIONAR PRECIO (LICENCIA PARA MÍ - 2 MESES GRATIS) ===================== */}
+        {/* ===================== PASO 3: SELECCIONAR PRECIO ===================== */}
         {currentStep === 3 && (
           <div>
             <div style={{ textAlign: 'center', maxWidth: '780px', margin: '0 auto 32px' }}>
@@ -1009,7 +1169,7 @@ const PricingPage = () => {
                   letterSpacing: '-0.02em',
                 }}
               >
-                Selecciona tu plan personal en {selectedInstance.name}
+                Selecciona tu plan en {selectedInstance.name}
               </h1>
 
               {/* Selector Mensual / Anual */}
@@ -1110,26 +1270,27 @@ const PricingPage = () => {
                       position: 'relative',
                     }}
                   >
-                    {/* Badge 2 meses gratis en cada card */}
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: '-12px',
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        backgroundColor: '#00DC94',
-                        color: '#042f2e',
-                        padding: '3px 12px',
-                        borderRadius: '12px',
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {plan.popular ? '★ Más Elegido • 2 Meses Gratis' : '2 Meses Gratis'}
-                    </div>
+                    {plan.popular && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '-12px',
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          backgroundColor: '#00DC94',
+                          color: '#042f2e',
+                          padding: '3px 12px',
+                          borderRadius: '12px',
+                          fontSize: '11px',
+                          fontWeight: 800,
+                          letterSpacing: '0.04em',
+                          textTransform: 'uppercase',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ★ Más Elegido
+                      </div>
+                    )}
 
                     <div>
                       <div
@@ -1261,7 +1422,7 @@ const PricingPage = () => {
                   boxShadow: '0 4px 12px rgba(0, 220, 148, 0.3)',
                 }}
               >
-                Continuar
+                Continuar al pago
               </button>
             </div>
 
@@ -1285,15 +1446,15 @@ const PricingPage = () => {
           </div>
         )}
 
-        {/* ===================== PASO 4: CREAR CUENTA + INSCRIPCIÓN DE TARJETA ===================== */}
+        {/* ===================== PASO 4: INICIAR SESIÓN (USUARIO EXISTENTE) + PAGO ===================== */}
         {currentStep === 4 && (
           <div style={{ maxWidth: '980px', margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '32px' }}>
               <h1 style={{ fontSize: '32px', fontWeight: 800, margin: '0 0 8px', color: '#0f172a' }}>
-                Crea tu cuenta e inscribe tu tarjeta
+                Inicia sesión y realiza tu pago
               </h1>
               <p style={{ fontSize: '15px', color: '#64748b', margin: 0 }}>
-                Inscribimos tu tarjeta para validar tu identidad e iniciar tu período gratuito de 2 meses. No se realizará ningún cobro hoy.
+                Solo usuarios ya creados en {selectedInstance.name} pueden realizar el pago. Al aprobarse, actualizaremos tu suscripción al plan {selectedPlan.name}.
               </p>
             </div>
 
@@ -1305,9 +1466,8 @@ const PricingPage = () => {
                 alignItems: 'start',
               }}
             >
-              {/* Formulario Unificado: Cuenta + Tarjeta */}
-              <form
-                onSubmit={handleSubmitSubscriptionAndAccount}
+              {/* Columna Izquierda: Login requerido o Formulario de Pago */}
+              <div
                 style={{
                   backgroundColor: '#ffffff',
                   borderRadius: '20px',
@@ -1319,60 +1479,11 @@ const PricingPage = () => {
                   gap: '20px',
                 }}
               >
-                {/* Selector Crear Cuenta / Ya tengo cuenta */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    backgroundColor: '#f1f5f9',
-                    padding: '4px',
-                    borderRadius: '12px',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMode('signup');
-                      setErrorMessage(null);
-                    }}
-                    style={{
-                      padding: '10px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      fontWeight: 700,
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      backgroundColor: authMode === 'signup' ? '#ffffff' : 'transparent',
-                      color: authMode === 'signup' ? '#0f172a' : '#64748b',
-                      boxShadow: authMode === 'signup' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
-                    }}
-                  >
-                    Crear Cuenta Nueva
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMode('login');
-                      setErrorMessage(null);
-                    }}
-                    style={{
-                      padding: '10px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      fontWeight: 700,
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
-                      color: authMode === 'login' ? '#0f172a' : '#64748b',
-                      boxShadow: authMode === 'login' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
-                    }}
-                  >
-                    Ya tengo cuenta
-                  </button>
-                </div>
-
                 {errorMessage && (
                   <div
+                    ref={errorBannerRef}
+                    role="alert"
+                    tabIndex={-1}
                     style={{
                       backgroundColor: '#fef2f2',
                       border: '1px solid #fecaca',
@@ -1381,70 +1492,96 @@ const PricingPage = () => {
                       color: '#b91c1c',
                       fontSize: '13px',
                       fontWeight: 600,
+                      outline: 'none',
                     }}
                   >
                     ⚠️ {errorMessage}
                   </div>
                 )}
 
-                {/* Si authMode === 'login' y AÚN no se ha autenticado: mostrar formulario de inicio de sesión */}
-                {authMode === 'login' && !loggedInUser ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <h4 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                      Inicia sesión en tu cuenta de {selectedInstance.name}
-                    </h4>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
-                      Ingresa tus credenciales para identificarte antes de inscribir tu tarjeta.
-                    </p>
+                {!loggedInUser ? (
+                  <form
+                    method="post"
+                    onSubmit={handleLoginExistingUser}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+                  >
+                    <div>
+                      <h2 style={{ fontSize: '17px', fontWeight: 800, margin: '0 0 6px', color: '#0f172a' }}>
+                        1. Inicia sesión con tu usuario de {selectedInstance.name}
+                      </h2>
+                      <p style={{ fontSize: '13px', color: '#64748b', margin: 0, lineHeight: 1.5 }}>
+                        Para pagar un plan y actualizar tu cuenta debes iniciar sesión primero con tu usuario ya registrado.
+                      </p>
+                    </div>
 
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Correo electrónico
+                      <label
+                        htmlFor="pricing-login-email"
+                        style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}
+                      >
+                        Correo electrónico <span aria-hidden="true">*</span>
                       </label>
                       <input
+                        id="pricing-login-email"
+                        name="email"
                         type="email"
                         required
+                        autoComplete="username"
+                        spellCheck={false}
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        enterKeyHint="next"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="tu@correo.com"
-                        style={{
-                          width: '100%',
-                          padding: '10px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '14px',
-                          boxSizing: 'border-box',
-                        }}
+                        style={inputStyle}
                       />
                     </div>
 
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Contraseña
-                      </label>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <label
+                          htmlFor="pricing-login-password"
+                          style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155' }}
+                        >
+                          Contraseña <span aria-hidden="true">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          aria-pressed={showPassword}
+                          aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#0f766e',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {showPassword ? 'Ocultar' : 'Mostrar'}
+                        </button>
+                      </div>
                       <input
-                        type="password"
+                        id="pricing-login-password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
                         required
+                        autoComplete="current-password"
+                        enterKeyHint="done"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        style={{
-                          width: '100%',
-                          padding: '10px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '14px',
-                          boxSizing: 'border-box',
-                        }}
+                        style={inputStyle}
                       />
                     </div>
 
                     <button
-                      type="button"
+                      type="submit"
                       disabled={isLoggingIn}
-                      onClick={handleLoginExistingUser}
                       style={{
-                        padding: '12px',
+                        padding: '13px',
                         borderRadius: '10px',
                         border: 'none',
                         backgroundColor: '#0f172a',
@@ -1452,249 +1589,230 @@ const PricingPage = () => {
                         fontWeight: 700,
                         fontSize: '14px',
                         cursor: isLoggingIn ? 'not-allowed' : 'pointer',
-                        marginTop: '6px',
+                        marginTop: '4px',
+                        minHeight: '48px',
                       }}
                     >
-                      {isLoggingIn ? 'Iniciando sesión...' : 'Iniciar Sesión →'}
+                      {isLoggingIn ? 'Iniciando sesión...' : 'Iniciar sesión para pagar →'}
                     </button>
-                  </div>
+
+                    <div
+                      style={{
+                        borderTop: '1px solid #f1f5f9',
+                        paddingTop: '14px',
+                        textAlign: 'center',
+                        fontSize: '13px',
+                        color: '#64748b',
+                      }}
+                    >
+                      ¿Aún no tienes usuario creado?{' '}
+                      <Link
+                        to={`/registro?comunidad=${selectedInstance.id}`}
+                        style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
+                      >
+                        Crea tu cuenta gratis (2 meses sin tarjeta) →
+                      </Link>
+                    </div>
+                  </form>
                 ) : (
-                  <>
-                    {/* Sección 1: Datos de Usuario / Cuenta Autenticada */}
+                  <form
+                    method="post"
+                    onSubmit={handleSubmitPayment}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+                  >
+                    {/* Cuenta autenticada */}
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                          1. Datos de tu Cuenta ({selectedInstance.name})
-                        </h4>
-                        {loggedInUser && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoggedInUser(null);
-                              setPassword('');
-                            }}
+                        <h2 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                          1. Cuenta autenticada ({selectedInstance.name})
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoggedInUser(null);
+                            setPassword('');
+                            setErrorMessage(null);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#0f766e',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          Cambiar cuenta
+                        </button>
+                      </div>
+
+                      <div
+                        style={{
+                          backgroundColor: '#f0fdf4',
+                          border: '1px solid #86efac',
+                          borderRadius: '10px',
+                          padding: '12px 14px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ fontSize: '12px', color: '#166534', fontWeight: 700 }}>
+                          ✓ Sesión iniciada como:
+                        </div>
+                        <div style={{ fontSize: '14px', color: '#0f172a', fontWeight: 800 }}>
+                          {loggedInUser.email} {loggedInUser.full_name ? `(${loggedInUser.full_name})` : ''}
+                        </div>
+                        {currentAccountStatusBadge && (
+                          <span
                             style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#0f766e',
-                              fontSize: '12px',
+                              display: 'inline-block',
+                              alignSelf: 'flex-start',
+                              marginTop: '2px',
+                              padding: '3px 10px',
+                              borderRadius: '999px',
+                              fontSize: '11px',
                               fontWeight: 700,
-                              cursor: 'pointer',
-                              textDecoration: 'underline',
+                              backgroundColor: currentAccountStatusBadge.bg,
+                              color: currentAccountStatusBadge.color,
+                              border: `1px solid ${currentAccountStatusBadge.border}`,
                             }}
                           >
-                            Cambiar cuenta
-                          </button>
+                            {currentAccountStatusBadge.label}
+                          </span>
                         )}
                       </div>
 
-                      {loggedInUser ? (
+                      {isPaidPlanActive(loggedInUser) && (
                         <div
                           style={{
-                            backgroundColor: '#f0fdf4',
-                            border: '1px solid #86efac',
+                            marginTop: '10px',
+                            backgroundColor: '#eff6ff',
+                            border: '1px solid #bfdbfe',
                             borderRadius: '10px',
-                            padding: '12px 14px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
+                            padding: '10px 12px',
+                            fontSize: '12px',
+                            color: '#1e40af',
+                            fontWeight: 600,
                           }}
                         >
-                          <div>
-                            <div style={{ fontSize: '12px', color: '#166534', fontWeight: 700 }}>
-                              ✓ Sesión iniciada como:
-                            </div>
-                            <div style={{ fontSize: '14px', color: '#0f172a', fontWeight: 800 }}>
-                              {loggedInUser.email} {loggedInUser.full_name ? `(${loggedInUser.full_name})` : ''}
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                            <div>
-                              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                                Nombre completo
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={fullName}
-                                onChange={(e) => {
-                                  setFullName(e.target.value);
-                                  if (!cardHolder) setCardHolder(e.target.value);
-                                }}
-                                placeholder="Juan Pérez"
-                                style={{
-                                  width: '100%',
-                                  padding: '10px 12px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #cbd5e1',
-                                  fontSize: '14px',
-                                  boxSizing: 'border-box',
-                                }}
-                              />
-                            </div>
-                            <div>
-                              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                                Nombre de usuario
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                placeholder="juan_legal"
-                                style={{
-                                  width: '100%',
-                                  padding: '10px 12px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #cbd5e1',
-                                  fontSize: '14px',
-                                  boxSizing: 'border-box',
-                                }}
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                              Correo electrónico
-                            </label>
-                            <input
-                              type="email"
-                              required
-                              value={email}
-                              onChange={(e) => setEmail(e.target.value)}
-                              placeholder="tu@correo.com"
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '14px',
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          </div>
-
-                          <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                              Contraseña (mínimo 8 caracteres)
-                            </label>
-                            <input
-                              type="password"
-                              required
-                              minLength={8}
-                              value={password}
-                              onChange={(e) => setPassword(e.target.value)}
-                              placeholder="••••••••"
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '14px',
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          </div>
+                          Ya cuentas con una suscripción paga vigente ({loggedInUser.subscription_type}). Si deseas mejorar a un plan superior o cambiar a facturación anual, puedes continuar con el pago.
                         </div>
                       )}
                     </div>
 
                     <div style={{ height: '1px', backgroundColor: '#e2e8f0' }} />
 
-                    {/* Sección 2: Inscripción de Tarjeta de Crédito/Débito */}
+                    {/* Sección 2: Pago con Tarjeta de Crédito/Débito */}
                     <div>
                       <div style={{ marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                          2. Inscripción tarjeta
-                        </h4>
+                        <h2 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                          2. Datos de tu tarjeta
+                        </h2>
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         <div>
-                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                            Número de tarjeta
+                          <label
+                            htmlFor="cc-number"
+                            style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}
+                          >
+                            Número de tarjeta <span aria-hidden="true">*</span>
                           </label>
                           <input
+                            id="cc-number"
+                            name="cc-number"
                             type="text"
                             required
+                            autoComplete="cc-number"
+                            inputMode="numeric"
+                            enterKeyHint="next"
                             value={cardNumber}
                             onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
                             placeholder="4242 4242 4242 4242"
                             maxLength={19}
-                            style={{
-                              width: '100%',
-                              padding: '10px 12px',
-                              borderRadius: '8px',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '14px',
-                              boxSizing: 'border-box',
-                            }}
+                            style={inputStyle}
                           />
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                              Vencimiento
+                            <label
+                              htmlFor="cc-exp"
+                              style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '2px' }}
+                            >
+                              Vencimiento <span aria-hidden="true">*</span>
                             </label>
+                            <span
+                              id="cc-exp-hint"
+                              style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '4px' }}
+                            >
+                              Formato: MM/AA
+                            </span>
                             <input
+                              id="cc-exp"
+                              name="cc-exp"
                               type="text"
                               required
+                              autoComplete="cc-exp"
+                              inputMode="numeric"
+                              aria-describedby="cc-exp-hint"
+                              enterKeyHint="next"
                               value={expDate}
                               onChange={(e) => setExpDate(formatExpiry(e.target.value))}
                               placeholder="MM/AA"
                               maxLength={5}
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '14px',
-                                boxSizing: 'border-box',
-                              }}
+                              style={inputStyle}
                             />
                           </div>
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                              CVV / CVC
+                            <label
+                              htmlFor="cc-csc"
+                              style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '2px' }}
+                            >
+                              CVV / CVC <span aria-hidden="true">*</span>
                             </label>
+                            <span
+                              id="cc-csc-hint"
+                              style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '4px' }}
+                            >
+                              3 o 4 dígitos
+                            </span>
                             <input
+                              id="cc-csc"
+                              name="cc-csc"
                               type="text"
                               required
+                              autoComplete="cc-csc"
+                              inputMode="numeric"
+                              aria-describedby="cc-csc-hint"
+                              enterKeyHint="next"
                               maxLength={4}
                               value={cvv}
                               onChange={(e) => setCvv(e.target.value.replace(/\D/g, ''))}
                               placeholder="123"
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '14px',
-                                boxSizing: 'border-box',
-                              }}
+                              style={inputStyle}
                             />
                           </div>
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                            <label
+                              htmlFor="cc-installments"
+                              style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '2px' }}
+                            >
                               Cuotas
                             </label>
+                            <span
+                              style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '4px' }}
+                            >
+                              Diferido
+                            </span>
                             <select
+                              id="cc-installments"
+                              name="installments"
                               value={installments}
                               onChange={(e) => setInstallments(Number(e.target.value))}
-                              style={{
-                                width: '100%',
-                                padding: '10px 8px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '14px',
-                                backgroundColor: '#ffffff',
-                                boxSizing: 'border-box',
-                              }}
+                              style={inputStyle}
                             >
                               {[1, 2, 3, 6, 12].map((n) => (
                                 <option key={n} value={n}>
@@ -1706,38 +1824,40 @@ const PricingPage = () => {
                         </div>
 
                         <div>
-                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                            Nombre del titular
+                          <label
+                            htmlFor="cc-name"
+                            style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}
+                          >
+                            Nombre del titular <span aria-hidden="true">*</span>
                           </label>
                           <input
+                            id="cc-name"
+                            name="cc-name"
                             type="text"
                             required
+                            autoComplete="cc-name"
+                            enterKeyHint="done"
                             value={cardHolder}
                             onChange={(e) => setCardHolder(e.target.value)}
                             placeholder="Como aparece en la tarjeta"
-                            style={{
-                              width: '100%',
-                              padding: '10px 12px',
-                              borderRadius: '8px',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '14px',
-                              boxSizing: 'border-box',
-                            }}
+                            style={inputStyle}
                           />
                         </div>
                       </div>
                     </div>
 
-                    {/* Consentimientos Wompi */}
+                    {/* Consentimientos Wompi y Habeas Data */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: '#475569' }}>
-                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                         <input
+                          id="pricing-terms"
+                          name="accepted_terms"
                           type="checkbox"
                           checked={acceptedTerms}
                           onChange={(e) => setAcceptedTerms(e.target.checked)}
-                          style={{ marginTop: '2px' }}
+                          style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: '#00DC94', cursor: 'pointer', flexShrink: 0 }}
                         />
-                        <span>
+                        <label htmlFor="pricing-terms" style={{ cursor: 'pointer', lineHeight: 1.5 }}>
                           Acepto los{' '}
                           <a
                             href="/legal/terminos-y-condiciones.pdf"
@@ -1756,110 +1876,17 @@ const PricingPage = () => {
                           >
                             reglamento de Wompi
                           </a>{' '}
-                          para la inscripción de mi tarjeta.
-                        </span>
-                      </label>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={acceptedPersonalData}
-                            onChange={(e) => {
-                              setAcceptedPersonalData(e.target.checked);
-                              if (e.target.checked) {
-                                setDataTreatmentAcceptedAt(new Date().toISOString());
-                              } else {
-                                setDataTreatmentAcceptedAt(null);
-                              }
-                            }}
-                            style={{ marginTop: '2px' }}
-                          />
-                          <span>
-                            Autorizo de manera previa, expresa e informada el{' '}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setShowDataAuthModal(true);
-                              }}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                padding: 0,
-                                color: '#0f766e',
-                                fontWeight: 700,
-                                textDecoration: 'underline',
-                                cursor: 'pointer',
-                                fontSize: 'inherit',
-                                fontFamily: 'inherit',
-                                display: 'inline'
-                              }}
-                            >
-                              tratamiento de mis datos personales
-                            </button>{' '}
-                            en el marco del Hub de Privacidad.{' '}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setIsDataAuthExpanded(!isDataAuthExpanded);
-                              }}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                padding: 0,
-                                color: '#64748b',
-                                fontSize: '11px',
-                                textDecoration: 'underline',
-                                cursor: 'pointer',
-                                display: 'inline',
-                                marginLeft: '4px'
-                              }}
-                            >
-                              {isDataAuthExpanded ? '(Ocultar texto ▲)' : '(Ver texto completo ▼)'}
-                            </button>
-                          </span>
+                          para procesar el pago de mi suscripción.
                         </label>
-
-                        {/* Caja desplegable en el formulario */}
-                        {isDataAuthExpanded && (
-                          <div
-                            style={{
-                              marginTop: '6px',
-                              padding: '12px 14px',
-                              backgroundColor: '#f8fafc',
-                              border: '1px solid #cbd5e1',
-                              borderRadius: '8px',
-                              fontSize: '11px',
-                              lineHeight: '1.6',
-                              color: '#334155',
-                              maxHeight: '220px',
-                              overflowY: 'auto'
-                            }}
-                          >
-                            <div style={{ fontWeight: 800, color: '#0f172a', marginBottom: '8px', fontSize: '12px' }}>
-                              Autorización para el tratamiento de datos personales
-                            </div>
-                            <p style={{ margin: '0 0 10px 0' }}>
-                              Al diligenciar este formulario, usted autoriza de manera libre, previa, expresa e informada a <strong>Teclegal S.A.S.</strong>, sociedad constituida bajo las leyes de la República de Colombia, identificada con NIT 901.583.022-1, domiciliada en Bogotá D.C., con dirección en Calle 94 BIS 49A-30 La Castellana, Bogotá D.C., correo electrónico <a href="mailto:nico@redek.co" style={{ color: '#0f766e', fontWeight: 600 }}>nico@redek.co</a>, teléfono <a href="tel:3176566432" style={{ color: '#0f766e', fontWeight: 600 }}>3176566432</a>; a <strong>Escuela de Privacidad S.A.S.</strong>, sociedad constituida bajo las leyes de la República de Colombia, identificada con NIT 900.994.943-1, domiciliada en Bogotá D.C., con dirección en Avenida Calle 26 No. 69-76, correo electrónico <a href="mailto:contacto@escueladeprivacidad.com" style={{ color: '#0f766e', fontWeight: 600 }}>contacto@escueladeprivacidad.com</a>, teléfono <a href="tel:6014898687" style={{ color: '#0f766e', fontWeight: 600 }}>601 489 86 87</a>; y a <strong>Nathalia Ana María Rivera Perdomo</strong>, identificada con cédula de ciudadanía 1.075.286.293, domiciliada en Neiva (Huila), con dirección en Calle 56 No. 1 W-99, correo electrónico <a href="mailto:ceo@agilempresarial.com" style={{ color: '#0f766e', fontWeight: 600 }}>ceo@agilempresarial.com</a>, teléfono <a href="tel:3158158707" style={{ color: '#0f766e', fontWeight: 600 }}>3158158707</a>; quienes actúan conjuntamente como responsables del tratamiento en el marco del Hub de Privacidad, para recolectar y tratar sus datos personales para las siguientes finalidades: gestionar su registro e inscripción en la plataforma o lista de espera del Hub de Privacidad; enviarle información sobre el lanzamiento, planes de membresía y novedades; y contactarle para la activación de su cuenta.
-                            </p>
-                            <p style={{ margin: '0 0 10px 0' }}>
-                              Sus datos serán tratados conforme a la Política de Tratamiento de Datos Personales del Hub de Privacidad, disponible en <a href="https://hubprivacidad.com" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 700 }}>hubprivacidad.com</a>. Usted podrá consultar la política individual de cada responsable en:
-                            </p>
-                            <ul style={{ margin: '0 0 10px 0', paddingLeft: '18px' }}>
-                              <li>Teclegal S.A.S. (Redek): <a href="https://redek.co" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 600 }}>redek.co</a></li>
-                              <li>Escuela de Privacidad: <a href="https://escueladeprivacidad.co/politica-de-tratamiento-de-datos-personales" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 600 }}>escueladeprivacidad.co/politica-de-tratamiento-de-datos-personales</a></li>
-                              <li>Ágil Empresarial: <a href="https://agilempresarial.com/politica-de-privacidad-3" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 600 }}>agilempresarial.com/politica-de-privacidad-3</a></li>
-                            </ul>
-                            <p style={{ margin: 0 }}>
-                              En calidad de titular, usted tiene derecho a: (i) conocer, actualizar y rectificar sus datos personales frente a los responsables del tratamiento; (ii) solicitar prueba de la autorización otorgada, salvo cuando expresamente se exceptúe como requisito para el tratamiento; (iii) ser informado por el responsable del tratamiento o el encargado, previa solicitud, respecto del uso que les ha dado a sus datos personales; (iv) presentar ante la Superintendencia de Industria y Comercio quejas por infracciones a lo dispuesto en la Ley 1581 de 2012 y las demás normas que la modifiquen, adicionen o complementen; (v) revocar la autorización y/o solicitar la supresión del dato cuando en el tratamiento no se respeten los principios, derechos y garantías constitucionales y legales; y (vi) acceder en forma gratuita a sus datos personales que hayan sido objeto de tratamiento. El ejercicio de estos derechos podrá realizarse mediante solicitud dirigida a los respectivos canales establecidos en cada una de las Políticas de Tratamiento de Datos de los responsables del tratamiento.
-                            </p>
-                          </div>
-                        )}
                       </div>
+
+                      <DataTreatmentConsent
+                        accepted={acceptedPersonalData}
+                        onChangeAccepted={(acc, ts) => {
+                          setAcceptedPersonalData(acc);
+                          setDataTreatmentAcceptedAt(ts);
+                        }}
+                      />
                     </div>
 
                     <button
@@ -1880,11 +1907,13 @@ const PricingPage = () => {
                         justifyContent: 'center',
                         gap: '8px',
                         opacity: isProcessing ? 0.7 : 1,
+                        minHeight: '50px',
                       }}
                     >
                       {isProcessing ? (
                         <>
-                          <div
+                          <span
+                            aria-hidden="true"
                             style={{
                               width: '18px',
                               height: '18px',
@@ -1897,11 +1926,13 @@ const PricingPage = () => {
                           <span>{processingMessage}</span>
                         </>
                       ) : (
-                        <span>Continuar</span>
+                        <span>
+                          Pagar {activePrice} ({cycleLabel})
+                        </span>
                       )}
                     </button>
 
-                    <div style={{ textAlign: 'center', marginTop: '12px' }}>
+                    <div style={{ textAlign: 'center', marginTop: '4px' }}>
                       <button
                         type="button"
                         onClick={handleRedirectToOtherPayments}
@@ -1918,9 +1949,9 @@ const PricingPage = () => {
                         ¿Prefieres pagar por otros medios de pago? Diligencia el formulario aquí
                       </button>
                     </div>
-                  </>
+                  </form>
                 )}
-              </form>
+              </div>
 
               {/* Resumen Lateral */}
               <div
@@ -1959,7 +1990,7 @@ const PricingPage = () => {
                       {selectedInstance.name}
                     </div>
                     <div style={{ fontSize: '13px', color: '#0f766e', fontWeight: 600 }}>
-                      Plan {selectedPlan.name} • Licencia para mí
+                      Plan {selectedPlan.name} • {cycleLabel}
                     </div>
                   </div>
                 </div>
@@ -1977,16 +2008,18 @@ const PricingPage = () => {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Ciclo de renovación:</span>
+                    <span>Ciclo de facturación:</span>
                     <strong style={{ color: '#0f172a' }}>{cycleLabel}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Cobro hoy:</span>
-                    <strong style={{ color: '#16a34a', fontSize: '15px' }}>$0 COP</strong>
+                    <span>Vigencia al activar:</span>
+                    <strong style={{ color: '#0f172a' }}>
+                      {billingCycle === 'annual' ? '1 año (365 días)' : '30 días'}
+                    </strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Tarifa después de 60 días:</span>
-                    <strong style={{ color: '#0f172a' }}>{activePrice}</strong>
+                    <span>Total a pagar hoy:</span>
+                    <strong style={{ color: '#0f172a', fontSize: '15px' }}>{activePrice}</strong>
                   </div>
                 </div>
 
@@ -2012,59 +2045,73 @@ const PricingPage = () => {
         )}
 
         {/* ===================== PASO 5: CONFIRMACIÓN Y ÉXITO ===================== */}
-        {currentStep === 5 && (
+        {currentStep === 5 && successInfo && (
           <div
             style={{
-              maxWidth: '560px',
+              maxWidth: '580px',
               margin: '0 auto',
               backgroundColor: '#ffffff',
               borderRadius: '20px',
-              padding: '44px',
+              padding: '44px 36px',
               boxShadow: '0 15px 35px rgba(0, 0, 0, 0.08)',
               border: '1px solid #e2e8f0',
               textAlign: 'center',
             }}
           >
             <div
+              aria-hidden="true"
               style={{
                 width: '80px',
                 height: '80px',
                 borderRadius: '50%',
-                backgroundColor: '#dcfce7',
+                backgroundColor: successInfo.status === 'APPROVED' ? '#dcfce7' : '#fef9c3',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 margin: '0 auto 24px',
-                color: '#16a34a',
+                color: successInfo.status === 'APPROVED' ? '#16a34a' : '#ca8a04',
                 fontSize: '36px',
                 fontWeight: 800,
               }}
             >
-              ✓
+              {successInfo.status === 'APPROVED' ? '✓' : '⏳'}
             </div>
 
             <h2 style={{ fontSize: '28px', fontWeight: 800, margin: '0 0 10px', color: '#0f172a' }}>
-              ¡Tarjeta Inscrita y Cuenta Creada!
+              {successInfo.status === 'APPROVED'
+                ? '¡Pago Aprobado y Suscripción Actualizada!'
+                : 'Pago en Proceso de Confirmación'}
             </h2>
             <p style={{ fontSize: '15px', color: '#64748b', margin: '0 0 28px', lineHeight: 1.5 }}>
-              Tu suscripción al <strong>Plan {successInfo?.planName || selectedPlan.name}</strong> en{' '}
-              <strong>{selectedInstance.name}</strong> está lista. Se han activado tus <strong>2 meses gratis</strong> para la cuenta <strong>{successInfo?.email || email}</strong>.
+              {successInfo.status === 'APPROVED' ? (
+                <>
+                  Tu suscripción al <strong>Plan {successInfo.planName} ({successInfo.cycleLabel})</strong> en{' '}
+                  <strong>{selectedInstance.name}</strong> ya quedó activa para la cuenta{' '}
+                  <strong>{successInfo.email}</strong>.
+                </>
+              ) : (
+                <>
+                  Tu pago para el <strong>Plan {successInfo.planName}</strong> está siendo validado por la entidad financiera. En cuanto se apruebe, actualizaremos la cuenta <strong>{successInfo.email}</strong>.
+                </>
+              )}
             </p>
 
-            {pendingEmailVerification && (
+            {errorMessage && (
               <div
+                role="alert"
                 style={{
-                  backgroundColor: '#f0fdf4',
-                  border: '1px solid #86efac',
+                  backgroundColor: '#fef2f2',
+                  border: '1px solid #fecaca',
                   borderRadius: '12px',
-                  padding: '14px',
-                  marginBottom: '20px',
-                  color: '#166534',
+                  padding: '12px 14px',
+                  color: '#b91c1c',
                   fontSize: '13px',
+                  fontWeight: 600,
+                  marginBottom: '20px',
                   textAlign: 'left',
                 }}
               >
-                ✉️ Te enviamos un correo de verificación. Por favor revisa tu bandeja de entrada para validar tu acceso.
+                ⚠️ {errorMessage}
               </div>
             )}
 
@@ -2080,202 +2127,88 @@ const PricingPage = () => {
                 marginBottom: '28px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
                 <span style={{ color: '#64748b' }}>Comunidad:</span>
                 <span style={{ fontWeight: 700, color: '#0f172a' }}>{selectedInstance.name}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
-                <span style={{ color: '#64748b' }}>Plan:</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
+                <span style={{ color: '#64748b' }}>Plan adquirido:</span>
                 <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                  {selectedPlan.name} ({cycleLabel})
+                  {successInfo.planName} ({successInfo.cycleLabel})
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
-                <span style={{ color: '#64748b' }}>Período de prueba:</span>
-                <span style={{ fontWeight: 700, color: '#16a34a' }}>2 Meses Gratis ($0 COP)</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
+                <span style={{ color: '#64748b' }}>Monto pagado:</span>
+                <span style={{ fontWeight: 700, color: '#16a34a' }}>{successInfo.amount}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
+                <span style={{ color: '#64748b' }}>Referencia Wompi:</span>
+                <span style={{ fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                  {successInfo.reference}
+                </span>
+              </div>
+              {formatDateEs(successInfo.expiresAt) && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
+                  <span style={{ color: '#64748b' }}>Vigente hasta:</span>
+                  <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                    {formatDateEs(successInfo.expiresAt)}
+                  </span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
                 <span style={{ color: '#64748b' }}>Cuenta asociada:</span>
-                <span style={{ fontWeight: 700, color: '#0f172a' }}>{successInfo?.email || email}</span>
+                <span style={{ fontWeight: 700, color: '#0f172a' }}>{successInfo.email}</span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleRedirectToApp}
-              style={{
-                width: '100%',
-                padding: '16px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: '#00DC94',
-                color: '#042f2e',
-                fontSize: '16px',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 14px rgba(0, 220, 148, 0.4)',
-              }}
-            >
-              Ingresar a {selectedInstance.name} →
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {successInfo.status === 'PENDING' && (
+                <button
+                  type="button"
+                  disabled={isReverifying}
+                  onClick={handleManualReverify}
+                  style={{
+                    width: '100%',
+                    padding: '14px',
+                    borderRadius: '12px',
+                    border: '1px solid #0f172a',
+                    backgroundColor: '#0f172a',
+                    color: '#ffffff',
+                    fontSize: '15px',
+                    fontWeight: 700,
+                    cursor: isReverifying ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isReverifying ? 'Verificando estado...' : 'Verificar estado del pago'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleRedirectToApp}
+                style={{
+                  width: '100%',
+                  padding: '16px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  backgroundColor: '#00DC94',
+                  color: '#042f2e',
+                  fontSize: '16px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  boxShadow: '0 4px 14px rgba(0, 220, 148, 0.4)',
+                }}
+              >
+                Ingresar a {selectedInstance.name} →
+              </button>
+            </div>
           </div>
         )}
       </div>
-      {/* Modal flotante de Autorización para el tratamiento de datos personales */}
-      {showDataAuthModal && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(5px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            padding: '16px',
-            boxSizing: 'border-box'
-          }}
-          onClick={() => setShowDataAuthModal(false)}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '20px',
-              maxWidth: '680px',
-              width: '100%',
-              maxHeight: '88vh',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-              overflow: 'hidden'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                padding: '20px 24px',
-                borderBottom: '1px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                backgroundColor: '#f8fafc'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '12px',
-                    backgroundColor: '#ecfdf5',
-                    color: '#059669',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '20px'
-                  }}
-                >
-                  🛡️
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
-                    Autorización para el tratamiento de datos personales
-                  </h3>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>Hub de Privacidad - Almah</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDataAuthModal(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '24px',
-                  cursor: 'pointer',
-                  color: '#64748b',
-                  lineHeight: 1,
-                  padding: '4px'
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            <div
-              style={{
-                padding: '24px',
-                overflowY: 'auto',
-                fontSize: '13px',
-                lineHeight: '1.7',
-                color: '#334155'
-              }}
-            >
-              <p style={{ marginTop: 0, marginBottom: '16px' }}>
-                Al diligenciar este formulario, usted autoriza de manera libre, previa, expresa e informada a <strong>Teclegal S.A.S.</strong>, sociedad constituida bajo las leyes de la República de Colombia, identificada con NIT 901.583.022-1, domiciliada en Bogotá D.C., con dirección en Calle 94 BIS 49A-30 La Castellana, Bogotá D.C., correo electrónico <a href="mailto:nico@redek.co" style={{ color: '#0f766e', fontWeight: 600 }}>nico@redek.co</a>, teléfono <a href="tel:3176566432" style={{ color: '#0f766e', fontWeight: 600 }}>3176566432</a>; a <strong>Escuela de Privacidad S.A.S.</strong>, sociedad constituida bajo las leyes de la República de Colombia, identificada con NIT 900.994.943-1, domiciliada en Bogotá D.C., con dirección en Avenida Calle 26 No. 69-76, correo electrónico <a href="mailto:contacto@escueladeprivacidad.com" style={{ color: '#0f766e', fontWeight: 600 }}>contacto@escueladeprivacidad.com</a>, teléfono <a href="tel:6014898687" style={{ color: '#0f766e', fontWeight: 600 }}>601 489 86 87</a>; y a <strong>Nathalia Ana María Rivera Perdomo</strong>, identificada con cédula de ciudadanía 1.075.286.293, domiciliada en Neiva (Huila), con dirección en Calle 56 No. 1 W-99, correo electrónico <a href="mailto:ceo@agilempresarial.com" style={{ color: '#0f766e', fontWeight: 600 }}>ceo@agilempresarial.com</a>, teléfono <a href="tel:3158158707" style={{ color: '#0f766e', fontWeight: 600 }}>3158158707</a>; quienes actúan conjuntamente como responsables del tratamiento en el marco del Hub de Privacidad, para recolectar y tratar sus datos personales para las siguientes finalidades: gestionar su registro e inscripción en la plataforma o lista de espera del Hub de Privacidad; enviarle información sobre el lanzamiento, planes de membresía y novedades; y contactarle para la activación de su cuenta.
-              </p>
-
-              <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '14px 16px', marginBottom: '16px' }}>
-                <p style={{ margin: '0 0 10px 0', fontWeight: 600, color: '#166534' }}>
-                  Sus datos serán tratados conforme a la Política de Tratamiento de Datos Personales del Hub de Privacidad, disponible en <a href="https://hubprivacidad.com" target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>hubprivacidad.com</a> y en el documento oficial <a href="/legal/politica-de-privacidad.pdf" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}>Política de Privacidad y Tratamiento de Datos (PDF)</a>.
-                </p>
-                <div style={{ fontSize: '12px', color: '#15803d' }}>
-                  Usted podrá consultar la política individual de cada responsable en:
-                  <ul style={{ margin: '6px 0 0 0', paddingLeft: '20px' }}>
-                    <li><strong>Teclegal S.A.S. (Redek):</strong> <a href="https://redek.co" target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>redek.co</a></li>
-                    <li><strong>Escuela de Privacidad:</strong> <a href="https://escueladeprivacidad.co/politica-de-tratamiento-de-datos-personales" target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>escueladeprivacidad.co/politica-de-tratamiento-de-datos-personales</a></li>
-                    <li><strong>Ágil Empresarial:</strong> <a href="https://agilempresarial.com/politica-de-privacidad-3" target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>agilempresarial.com/politica-de-privacidad-3</a></li>
-                  </ul>
-                </div>
-              </div>
-
-              <p style={{ marginBottom: 0 }}>
-                En calidad de titular, usted tiene derecho a: (i) conocer, actualizar y rectificar sus datos personales frente a los responsables del tratamiento; (ii) solicitar prueba de la autorización otorgada, salvo cuando expresamente se exceptúe como requisito para el tratamiento; (iii) ser informado por el responsable del tratamiento o el encargado, previa solicitud, respecto del uso que les ha dado a sus datos personales; (iv) presentar ante la Superintendencia de Industria y Comercio quejas por infracciones a lo dispuesto en la Ley 1581 de 2012 y las demás normas que la modifiquen, adicionen o complementen; (v) revocar la autorización y/o solicitar la supresión del dato cuando en el tratamiento no se respeten los principios, derechos y garantías constitucionales y legales; y (vi) acceder en forma gratuita a sus datos personales que hayan sido objeto de tratamiento. El ejercicio de estos derechos podrá realizarse mediante solicitud dirigida a los respectivos canales establecidos en cada una de las Políticas de Tratamiento de Datos de los responsables del tratamiento.
-              </p>
-            </div>
-
-            <div
-              style={{
-                padding: '16px 24px',
-                borderTop: '1px solid #e2e8f0',
-                backgroundColor: '#f8fafc',
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '12px'
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAcceptedPersonalData(true);
-                  setDataTreatmentAcceptedAt(new Date().toISOString());
-                  setShowDataAuthModal(false);
-                }}
-                style={{
-                  padding: '10px 22px',
-                  backgroundColor: '#00DC94',
-                  color: '#042f2e',
-                  border: 'none',
-                  borderRadius: '10px',
-                  fontWeight: 800,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(0, 220, 148, 0.3)'
-                }}
-              >
-                Aceptar autorización
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

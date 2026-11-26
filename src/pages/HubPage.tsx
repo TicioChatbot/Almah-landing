@@ -18,7 +18,7 @@ const HubPage: React.FC = () => {
   }, []);
 
   const handleJoin = () => {
-    navigate('/precios');
+    navigate('/registro?comunidad=hub-privacidad');
   };
 
   const handleAccess = () => {
@@ -120,7 +120,7 @@ const HubPage: React.FC = () => {
 
               <Reveal delay={240} className="flex w-full flex-wrap items-center justify-center gap-6 border-t border-ink/10 pt-6 text-xs font-semibold text-ink/70 lg:justify-start">
                 <span className="flex items-center gap-2">
-                  <span className="text-brand-deep">✓</span> 2 meses gratis en cualquier plan
+                  <span className="text-brand-deep">✓</span> 2 meses de acceso gratis sin tarjeta
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="text-brand-deep">✓</span> IA con citas jurídicas verificadas
@@ -236,7 +236,7 @@ const HubPage: React.FC = () => {
                 Comienza hoy en el Hub de Privacidad
               </h2>
               <p className="text-base text-lavender-mist/80 sm:text-lg">
-                Suscríbete con 2 meses 100% gratis de prueba y accede de inmediato al repositorio normativo y asistente con IA.
+                Crea tu usuario sin tarjeta y obtén 2 meses 100% gratis de acceso al repositorio normativo y asistente con IA.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 w-full justify-center pt-2">
                 <Button

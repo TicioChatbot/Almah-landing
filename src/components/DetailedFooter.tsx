@@ -24,6 +24,7 @@ const DetailedFooter = () => {
               <Link to="/fintech" style={{ color: 'inherit', textDecoration: 'none' }}>Fintech School</Link>
               <Link to="/cursos" style={{ color: 'inherit', textDecoration: 'none' }}>Cursos</Link>
               <Link to="/sobre-nosotros" style={{ color: 'inherit', textDecoration: 'none' }}>Sobre nosotros</Link>
+              <Link to="/registro" style={{ color: 'inherit', textDecoration: 'none' }}>Registrarse</Link>
               <Link to="/precios" style={{ color: 'inherit', textDecoration: 'none' }}>Precios</Link>
             </div>
           </div>
