@@ -169,6 +169,15 @@ const DataTreatmentConsent: React.FC<DataTreatmentConsentProps> = ({
             en{' '}
             <a href="https://hubprivacidad.com" target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 700 }}>
               hubprivacidad.com
+            </a>{' '}
+            y en el documento oficial{' '}
+            <a
+              href="/legal/politica-de-privacidad-hub-privacidad.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
+            >
+              Política de Tratamiento de Datos del Hub de Privacidad (PDF)
             </a>
             . Usted podrá consultar la política individual de cada responsable en:
           </p>
@@ -333,12 +342,12 @@ const DataTreatmentConsent: React.FC<DataTreatmentConsentProps> = ({
               </a>{' '}
               y en el documento oficial{' '}
               <a
-                href="/legal/politica-de-privacidad.pdf"
+                href="/legal/politica-de-privacidad-hub-privacidad.pdf"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
               >
-                Política de Privacidad y Tratamiento de Datos (PDF)
+                Política de Tratamiento de Datos del Hub de Privacidad (PDF)
               </a>
               .
             </p>

@@ -10,6 +10,8 @@ import { Reveal } from '@/components/ui/Reveal';
 import { Container, Section, SectionHeading } from '@/components/ui/Section';
 import '@/styles/globals.css';
 
+const HUB_PRIVACY_POLICY_URL = '/legal/politica-de-privacidad-hub-privacidad.pdf';
+
 const HubPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -222,6 +224,54 @@ const HubPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
+            </Reveal>
+          </Container>
+        </Section>
+
+        {/* ================= POLÍTICA DE PRIVACIDAD ================= */}
+        <Section id="politica-privacidad" spacing="compact" className="bg-band-lavender">
+          <Container>
+            <Reveal>
+              <div className="flex flex-col gap-8 rounded-[2rem] border border-ink/8 bg-white p-8 shadow-card sm:p-10 lg:flex-row lg:items-center lg:justify-between lg:p-12">
+                <div className="flex max-w-2xl flex-col gap-3">
+                  <p className="font-display text-xs font-bold tracking-[0.18em] text-slate-violet uppercase">
+                    Marco Legal · Versión 2.0
+                  </p>
+                  <h2 className="font-display text-2xl font-bold text-balance text-navy sm:text-3xl">
+                    Política de Tratamiento de Datos Personales
+                  </h2>
+                  <p className="text-sm leading-relaxed text-ink/75 sm:text-base">
+                    Consulta la política consolidada del Hub de Privacidad (vigente desde el 7 de diciembre de 2026), establecida conjuntamente por Teclegal S.A.S., Escuela de Privacidad S.A.S. y Ágil Empresarial. Canal de atención a titulares:{' '}
+                    <a
+                      href="mailto:hola@hubdeprivacidad.com"
+                      className="font-semibold text-brand-deep underline underline-offset-2 hover:text-navy"
+                    >
+                      hola@hubdeprivacidad.com
+                    </a>
+                    .
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+                  <Button
+                    href={HUB_PRIVACY_POLICY_URL}
+                    target="_blank"
+                    variant="primary"
+                    size="md"
+                    withArrow
+                  >
+                    Ver política (PDF)
+                  </Button>
+                  <Button
+                    href={HUB_PRIVACY_POLICY_URL}
+                    download="Politica-Tratamiento-Datos-Hub-de-Privacidad-v2.pdf"
+                    variant="ghost"
+                    size="md"
+                  >
+                    Descargar política (PDF)
+                  </Button>
                 </div>
               </div>
             </Reveal>
