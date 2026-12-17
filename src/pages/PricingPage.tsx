@@ -95,8 +95,43 @@ const hubPlans: HubPlanOption[] = [
 
 const STORAGE_KEY = 'almah_checkout_session';
 
-const OTHER_PAYMENT_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSfff-sK04rQ_LiEQtlqvMGIzamr1xjiNn05iKJVWV9Snskbaw/viewform?usp=publish-editor';
+const OTHER_PAYMENT_FORM_URL = 'https://forms.gle/3hTgvL5vKE3eDWiR6';
+
+const fintechPricingRows = [
+  {
+    id: 'strategic',
+    label: 'Nivel',
+    highlight: 'Strategic',
+    highlightColor: '#2563eb',
+    annualPrice: '13.000.000 COP',
+    monthlyPrice: '1.500.000 COP',
+    monthlyColor: '#2563eb',
+  },
+  {
+    id: 'clientes-rcm',
+    label: 'Clientes Rincón Cárdenas & Moreno',
+    highlight: null,
+    highlightColor: '#7c3aed',
+    annualPrice: '10.000.000 COP',
+    monthlyPrice: '1.200.000 COP',
+    monthlyColor: '#7c3aed',
+  },
+];
+
+const fintechStrategicBenefits = [
+  'Repositorio experto en normativa, doctrina y sanciones',
+  'Consulta conversacional con IA especializada',
+  'Búsqueda avanzada por autoridad, tipo de fuente y tipo de sanción',
+  'Actualizaciones normativas y criterios relevantes',
+  'Capacitaciones y entrenamientos incluidos en la suscripción (2 al año)',
+  'Webinars exclusivos (4 al año)',
+  'Comunidad privada y consultores',
+];
+
+const fintechAdditionalBenefits = [
+  'Consulta asistida por IA con respuestas trazables (2 consultas mensuales)',
+  'Soporte preferente',
+];
 
 interface LoggedUserSession {
   id?: string;
@@ -573,13 +608,19 @@ const PricingPage = () => {
               flexWrap: 'wrap',
             }}
           >
-            {[
-              { num: 1 as const, label: '1. Instancia' },
-              { num: 2 as const, label: '2. Modalidad' },
-              { num: 3 as const, label: '3. Plan y Precios' },
-              { num: 4 as const, label: '4. Sesión y Pago' },
-              { num: 5 as const, label: '5. Confirmación' },
-            ].map((s, idx) => {
+            {(selectedInstance.id === 'fintech-school' && currentStep === 2
+              ? [
+                  { num: 1 as const, label: '1. Instancia' },
+                  { num: 2 as const, label: '2. Membresía y Contacto' },
+                ]
+              : [
+                  { num: 1 as const, label: '1. Instancia' },
+                  { num: 2 as const, label: '2. Modalidad' },
+                  { num: 3 as const, label: '3. Plan y Precios' },
+                  { num: 4 as const, label: '4. Sesión y Pago' },
+                  { num: 5 as const, label: '5. Confirmación' },
+                ]
+            ).map((s, idx) => {
               const isActive = currentStep === s.num;
               const isCompleted = currentStep > s.num;
               const canClick = s.num < currentStep && !isProcessing && currentStep !== 5;
@@ -803,8 +844,364 @@ const PricingPage = () => {
           </div>
         )}
 
+        {/* ===================== PASO 2: FINTECH SCHOOL (RINCÓN CÁRDENAS & MORENO) ===================== */}
+        {currentStep === 2 && selectedInstance.id === 'fintech-school' && (
+          <div style={{ maxWidth: '1120px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: '36px' }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '5px 14px',
+                  backgroundColor: '#ccfbf1',
+                  borderRadius: '20px',
+                  color: '#0f766e',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  marginBottom: '12px',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {selectedInstance.name} • Rincón Cárdenas & Moreno
+              </div>
+              <h1
+                style={{
+                  fontSize: '34px',
+                  fontWeight: 800,
+                  margin: '0 0 10px',
+                  color: '#0f172a',
+                  letterSpacing: '-0.02em',
+                }}
+              >
+                Costo de la membresía
+              </h1>
+              <p style={{ fontSize: '16px', color: '#64748b', margin: 0 }}>
+                Conoce las tarifas oficiales y todos los beneficios incluidos en el Nivel Strategic.
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                gap: '28px',
+                alignItems: 'stretch',
+                marginBottom: '32px',
+              }}
+            >
+              {/* Columna Izquierda: Costo de la membresía + Botón Contáctanos */}
+              <div
+                style={{
+                  backgroundColor: '#ffffff',
+                  borderRadius: '24px',
+                  padding: '32px',
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 10px 28px rgba(15, 23, 42, 0.05)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '24px',
+                }}
+              >
+                <div>
+                  <h2
+                    style={{
+                      fontSize: '22px',
+                      fontWeight: 800,
+                      margin: '0 0 20px',
+                      color: '#0f172a',
+                    }}
+                  >
+                    Costo de la membresía
+                  </h2>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1.35fr 1fr 1fr',
+                      gap: '12px',
+                      padding: '0 16px 12px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      color: '#475569',
+                    }}
+                  >
+                    <span>Membresía</span>
+                    <span style={{ textAlign: 'center' }}>Valor anual</span>
+                    <span style={{ textAlign: 'center' }}>Valor mensual</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    {fintechPricingRows.map((row) => (
+                      <div
+                        key={row.id}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1.35fr 1fr 1fr',
+                          gap: '12px',
+                          alignItems: 'center',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '16px',
+                          padding: '18px 16px',
+                        }}
+                      >
+                        <div style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
+                          {row.label}{' '}
+                          {row.highlight && (
+                            <span style={{ color: row.highlightColor }}>{row.highlight}</span>
+                          )}
+                        </div>
+                        <div
+                          style={{
+                            textAlign: 'center',
+                            fontSize: '15px',
+                            fontWeight: 800,
+                            color: '#0f172a',
+                            borderRight: '1px solid #e2e8f0',
+                            paddingRight: '8px',
+                          }}
+                        >
+                          {row.annualPrice}
+                        </div>
+                        <div
+                          style={{
+                            textAlign: 'center',
+                            fontSize: '15px',
+                            fontWeight: 800,
+                            color: row.monthlyColor,
+                          }}
+                        >
+                          {row.monthlyPrice}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <button
+                    type="button"
+                    onClick={handleRedirectToOtherPayments}
+                    style={{
+                      width: '100%',
+                      padding: '15px 24px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      backgroundColor: '#00DC94',
+                      color: '#042f2e',
+                      fontWeight: 800,
+                      fontSize: '15px',
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 14px rgba(0, 220, 148, 0.35)',
+                    }}
+                  >
+                    Contáctanos
+                  </button>
+                  <p style={{ fontSize: '12px', color: '#64748b', textAlign: 'center', margin: 0 }}>
+                    Diligencia el formulario para coordinar tu membresía y medio de pago.
+                  </p>
+                </div>
+              </div>
+
+              {/* Columna Derecha: Beneficios Nivel STRATEGIC */}
+              <div
+                style={{
+                  backgroundColor: '#ffffff',
+                  borderRadius: '24px',
+                  padding: '32px',
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 10px 28px rgba(15, 23, 42, 0.05)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '20px',
+                }}
+              >
+                <div style={{ borderBottom: '2px solid #e2e8f0', paddingBottom: '14px' }}>
+                  <h2
+                    style={{
+                      fontSize: '24px',
+                      fontWeight: 800,
+                      margin: 0,
+                      color: '#0f172a',
+                      letterSpacing: '-0.01em',
+                    }}
+                  >
+                    Nivel{' '}
+                    <span
+                      style={{
+                        background: 'linear-gradient(90deg, #db2777, #2563eb)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                      }}
+                    >
+                      STRATEGIC
+                    </span>
+                  </h2>
+                </div>
+
+                <ul
+                  style={{
+                    listStyle: 'none',
+                    padding: 0,
+                    margin: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  {fintechStrategicBenefits.map((benefit, idx) => (
+                    <li
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        fontSize: '14px',
+                        color: '#1e293b',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '999px',
+                          border: '1.5px solid #a855f7',
+                          color: '#a855f7',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '11px',
+                          fontWeight: 800,
+                          flexShrink: 0,
+                          marginTop: '1px',
+                        }}
+                      >
+                        ✓
+                      </span>
+                      <span>{benefit}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div style={{ paddingTop: '6px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      marginBottom: '12px',
+                    }}
+                  >
+                    <span style={{ color: '#db2777', fontSize: '15px' }} aria-hidden="true">
+                      ★
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        background: 'linear-gradient(90deg, #db2777, #2563eb)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                      }}
+                    >
+                      BENEFICIOS ADICIONALES
+                    </span>
+                    <div
+                      style={{
+                        flex: 1,
+                        height: '1px',
+                        borderBottom: '1px dashed #cbd5e1',
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    style={{
+                      borderRadius: '14px',
+                      border: '1px solid #e9d5ff',
+                      backgroundColor: '#faf5ff',
+                      padding: '16px 18px',
+                    }}
+                  >
+                    <ul
+                      style={{
+                        listStyle: 'none',
+                        padding: 0,
+                        margin: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      {fintechAdditionalBenefits.map((benefit, idx) => (
+                        <li
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '10px',
+                            fontSize: '14px',
+                            color: '#1e293b',
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '999px',
+                              border: '1.5px solid #a855f7',
+                              color: '#a855f7',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '11px',
+                              fontWeight: 800,
+                              flexShrink: 0,
+                              marginTop: '1px',
+                            }}
+                          >
+                            ✓
+                          </span>
+                          <span>{benefit}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                style={{
+                  padding: '12px 20px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontWeight: 600,
+                  fontSize: '14px',
+                  cursor: 'pointer',
+                }}
+              >
+                ← Cambiar comunidad / instancia
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ===================== PASO 2: MODALIDAD DE LICENCIA ===================== */}
-        {currentStep === 2 && (
+        {currentStep === 2 && selectedInstance.id !== 'fintech-school' && (
           <div style={{ maxWidth: '860px', margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '36px' }}>
               <div
