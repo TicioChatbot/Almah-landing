@@ -4,8 +4,9 @@ import DataTreatmentConsent from '../components/DataTreatmentConsent';
 import {
   DATA_TREATMENT_VERSION,
   type InstanceOption,
-  addTwoMonthsDate,
+  addMonthsDate,
   findInstanceByQuery,
+  formatFreeTrialMonths,
   instances,
   presetAvatars,
 } from '../config/instances';
@@ -73,7 +74,10 @@ const RegisterPage: React.FC = () => {
   };
 
   const today = new Date();
-  const estimatedTrialEnd = addTwoMonthsDate(today);
+  const trialMonths = selectedInstance.freeTrialMonths;
+  const trialPeriodLabel = formatFreeTrialMonths(trialMonths);
+  const trialPeriodTitle = formatFreeTrialMonths(trialMonths, true);
+  const estimatedTrialEnd = addMonthsDate(today, trialMonths);
 
   const handleSelectInstance = (inst: InstanceOption) => {
     hasNavigatedRef.current = true;
@@ -133,7 +137,8 @@ const RegisterPage: React.FC = () => {
 
       const startedAt = res.subscription_started_at || new Date().toISOString();
       const expiresAt =
-        res.subscription_expires_at || addTwoMonthsDate(new Date(startedAt)).toISOString();
+        res.subscription_expires_at ||
+        addMonthsDate(new Date(startedAt), selectedInstance.freeTrialMonths).toISOString();
 
       hasNavigatedRef.current = true;
       setRegistrationResult({
@@ -302,7 +307,7 @@ const RegisterPage: React.FC = () => {
                   letterSpacing: '0.04em',
                 }}
               >
-                2 meses gratis • Sin tarjeta de crédito
+                Acceso gratis • Sin tarjeta de crédito
               </div>
               <h1
                 ref={stepHeadingRef}
@@ -319,7 +324,7 @@ const RegisterPage: React.FC = () => {
                 Elige tu comunidad para comenzar gratis
               </h1>
               <p style={{ fontSize: '17px', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                Crea tu usuario en segundos y disfruta 2 meses completos de acceso gratuito (estado{' '}
+                Crea tu usuario en segundos y disfruta un período de acceso gratuito (estado{' '}
                 <strong>FREE</strong>), sin registrar tarjeta ni medios de pago.
               </p>
             </div>
@@ -449,7 +454,7 @@ const RegisterPage: React.FC = () => {
                   textTransform: 'uppercase',
                 }}
               >
-                {selectedInstance.name} • 2 meses gratis sin tarjeta
+                {selectedInstance.name} • {trialPeriodLabel} gratis sin tarjeta
               </div>
               <h1
                 ref={stepHeadingRef}
@@ -465,7 +470,8 @@ const RegisterPage: React.FC = () => {
                 Crea tu usuario en Almah
               </h1>
               <p style={{ fontSize: '15px', color: '#64748b', margin: 0 }}>
-                Regístrate hoy y obtén acceso inmediato en estado <strong>FREE</strong> durante 2 meses completos.
+                Regístrate hoy y obtén acceso inmediato en estado <strong>FREE</strong> durante{' '}
+                {trialPeriodLabel} {trialMonths === 1 ? 'completo' : 'completos'}.
               </p>
             </div>
 
@@ -735,10 +741,10 @@ const RegisterPage: React.FC = () => {
                           animation: 'spin 0.8s linear infinite',
                         }}
                       />
-                      <span>Creando cuenta y activando 2 meses gratis...</span>
+                      <span>Creando cuenta y activando {trialPeriodLabel} gratis...</span>
                     </>
                   ) : (
-                    <span>Crear cuenta y activar 2 meses gratis</span>
+                    <span>Crear cuenta y activar {trialPeriodLabel} gratis</span>
                   )}
                 </button>
               </form>
@@ -780,7 +786,7 @@ const RegisterPage: React.FC = () => {
                       {selectedInstance.name}
                     </div>
                     <div style={{ fontSize: '13px', color: '#0f766e', fontWeight: 700 }}>
-                      Estado inicial: FREE (2 meses)
+                      Estado inicial: FREE ({trialPeriodLabel})
                     </div>
                   </div>
                 </div>
@@ -816,7 +822,7 @@ const RegisterPage: React.FC = () => {
                 </div>
 
                 <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.55, color: '#475569' }}>
-                  Al cumplirse los 2 meses desde la fecha de registro, tu cuenta pasará de estado{' '}
+                  Al cumplirse {trialMonths === 1 ? 'el mes' : `los ${trialMonths} meses`} desde la fecha de registro, tu cuenta pasará de estado{' '}
                   <strong>FREE</strong> a <strong>OVERDUE</strong> y se restringirá el acceso a la
                   plataforma hasta que adquieras una suscripción con tu usuario en Precios.
                 </p>
@@ -882,7 +888,7 @@ const RegisterPage: React.FC = () => {
               tabIndex={-1}
               style={{ fontSize: '28px', fontWeight: 800, margin: '0 0 10px', color: '#0f172a', outline: 'none' }}
             >
-              ¡Cuenta Creada con 2 Meses Gratis!
+              ¡Cuenta Creada con {trialPeriodTitle} Gratis!
             </h1>
             <p style={{ fontSize: '15px', color: '#64748b', margin: '0 0 26px', lineHeight: 1.55 }}>
               Tu usuario <strong>{registrationResult.email}</strong> ya está registrado en{' '}
@@ -926,7 +932,7 @@ const RegisterPage: React.FC = () => {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
                 <span style={{ color: '#64748b' }}>Estado de suscripción:</span>
-                <span style={{ fontWeight: 700, color: '#16a34a' }}>FREE (2 meses gratis)</span>
+                <span style={{ fontWeight: 700, color: '#16a34a' }}>FREE ({trialPeriodLabel} gratis)</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', gap: '12px' }}>
                 <span style={{ color: '#64748b' }}>Fecha de registro:</span>

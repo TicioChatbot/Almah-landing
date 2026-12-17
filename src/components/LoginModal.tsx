@@ -141,7 +141,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
         <div className="login-modal-footer">
           <span>¿Aún no tienes usuario? </span>
           <Link to="/registro" onClick={onClose}>
-            Crea tu cuenta gratis (2 meses)
+            Crea tu cuenta gratis
           </Link>
           <span> · </span>
           <Link to="/precios" onClick={onClose}>

@@ -838,7 +838,7 @@ const PricingPage = () => {
             >
               ¿Aún no tienes usuario creado?{' '}
               <Link to="/registro" style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}>
-                Regístrate gratis y obtén 2 meses sin tarjeta →
+                Regístrate gratis sin tarjeta →
               </Link>
             </div>
           </div>
@@ -1261,7 +1261,7 @@ const PricingPage = () => {
                 to={`/registro?comunidad=${selectedInstance.id}`}
                 style={{ color: '#047857', fontWeight: 800, textDecoration: 'underline' }}
               >
-                Crear usuario gratis (2 meses sin tarjeta) →
+                Crear usuario gratis ({selectedInstance.freeTrialMonths === 1 ? '1 mes' : `${selectedInstance.freeTrialMonths} meses`} sin tarjeta) →
               </Link>
             </div>
 
@@ -2007,7 +2007,7 @@ const PricingPage = () => {
                         to={`/registro?comunidad=${selectedInstance.id}`}
                         style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
                       >
-                        Crea tu cuenta gratis (2 meses sin tarjeta) →
+                        Crea tu cuenta gratis ({selectedInstance.freeTrialMonths === 1 ? '1 mes' : `${selectedInstance.freeTrialMonths} meses`} sin tarjeta) →
                       </Link>
                     </div>
                   </form>

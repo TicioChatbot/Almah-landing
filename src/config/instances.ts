@@ -9,6 +9,7 @@ export interface InstanceOption {
   logo: string;
   redirectUrl: string;
   backendUrl: string;
+  freeTrialMonths: number;
 }
 
 export const instances: InstanceOption[] = [
@@ -20,6 +21,7 @@ export const instances: InstanceOption[] = [
     logo: logoHub,
     redirectUrl: import.meta.env.VITE_HUB_APP_URL || 'https://hubprivacidad.almah.ai',
     backendUrl: import.meta.env.VITE_HUB_BACKEND_URL || 'https://hubprivacidad-backend-production.up.railway.app',
+    freeTrialMonths: 2,
   },
   {
     id: 'fintech-school',
@@ -29,6 +31,7 @@ export const instances: InstanceOption[] = [
     logo: logoRcm,
     redirectUrl: import.meta.env.VITE_FINTECH_APP_URL || 'https://fintech.almah.ai',
     backendUrl: import.meta.env.VITE_FINTECH_BACKEND_URL || 'https://almah-fintech-staging.up.railway.app',
+    freeTrialMonths: 1,
   },
 ];
 
@@ -53,9 +56,9 @@ export function findInstanceByQuery(param: string | null): InstanceOption | null
   return null;
 }
 
-export function addTwoMonthsDate(fromDate: Date): Date {
+export function addMonthsDate(fromDate: Date, months: number): Date {
   const year = fromDate.getFullYear();
-  const monthIndex = fromDate.getMonth() + 2;
+  const monthIndex = fromDate.getMonth() + months;
   const targetYear = year + Math.floor(monthIndex / 12);
   const targetMonth = monthIndex % 12;
   const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
@@ -63,4 +66,11 @@ export function addTwoMonthsDate(fromDate: Date): Date {
   const result = new Date(fromDate.getTime());
   result.setFullYear(targetYear, targetMonth, clampedDay);
   return result;
+}
+
+export function formatFreeTrialMonths(months: number, capitalize = false): string {
+  if (months === 1) {
+    return capitalize ? '1 Mes' : '1 mes';
+  }
+  return capitalize ? `${months} Meses` : `${months} meses`;
 }
